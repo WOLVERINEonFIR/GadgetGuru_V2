@@ -6,8 +6,7 @@ import FiltersSidebar from "../components/FiltersSidebar";
 import ProductCard from "../components/ProductCard";
 import ProductCardSkeleton from "../components/ProductCardSkeleton";
 import RetryErrorCard from "../components/RetryErrorCard";
-import { getCatalogCounts } from "../lib/gadgetData";
-import { getRecommendations } from "../services/api";
+import { getBrandCounts, getRecommendations } from "../services/api";
 
 const initialFilters = {
   categories: ["Phones"],
@@ -15,9 +14,7 @@ const initialFilters = {
   minPrice: 0,
   maxPrice: 200000,
   sortBy: "value",
-  priority: "balanced",
-  minRam: 0,
-  minStorage: 0,
+  priority: "everyday_value",
   userText: "",
 };
 
@@ -34,9 +31,7 @@ function Recommend() {
     brands: initialBrands.length ? initialBrands : [],
     minPrice: Number(searchParams.get("minPrice") || 0),
     maxPrice: Number(searchParams.get("maxPrice") || 200000),
-    priority: searchParams.get("priority") || "balanced",
-    minRam: Number(searchParams.get("ram") || 0),
-    minStorage: Number(searchParams.get("storage") || 0),
+    priority: searchParams.get("priority") || "everyday_value",
     userText: searchParams.get("q") || "",
   }));
   const [viewMode, setViewMode] = useState("grid");
@@ -50,7 +45,29 @@ function Recommend() {
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const [submittedAt, setSubmittedAt] = useState(0);
 
-  const counts = useMemo(() => ({ categoryCounts: {}, brandCounts: {} }), []);
+  const [brandCounts, setBrandCounts] = useState({});
+
+  useEffect(() => {
+    let cancelled = false;
+  
+    async function loadBrands() {
+      try {
+        const counts = await getBrandCounts();
+  
+        if (!cancelled) {
+          setBrandCounts(counts);
+        }
+      } catch (err) {
+        console.error("Failed to load brand counts:", err);
+      }
+    }
+  
+    loadBrands();
+  
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const runRecommend = async () => {
     setLoading(true);
@@ -76,14 +93,17 @@ function Recommend() {
 
   useEffect(() => {
     const next = new URLSearchParams();
+
     filters.brands.forEach((brand) => next.append("brand", brand));
+
     if (filters.minPrice) next.set("minPrice", String(filters.minPrice));
     if (filters.maxPrice !== 200000) next.set("maxPrice", String(filters.maxPrice));
-    if (filters.priority && filters.priority !== "balanced") next.set("priority", filters.priority);
-    if (filters.minRam) next.set("ram", String(filters.minRam));
-    if (filters.minStorage) next.set("storage", String(filters.minStorage));
-    setSearchParams(next, { replace: true });
-  }, [filters, setSearchParams]);
+    if (filters.priority && filters.priority !== "everyday_value") {
+      next.set("priority", filters.priority);
+    }
+    if (filters.userText) next.set("q", filters.userText);
+
+    setSearchParams(next, { replace: true }); }, [filters, setSearchParams]);
 
   useEffect(() => {
     setAllPage(1);
@@ -98,8 +118,8 @@ function Recommend() {
       <FiltersSidebar
         filters={filters}
         setFilters={setFilters}
-        categoryCounts={counts.categoryCounts}
-        brandCounts={counts.brandCounts}
+        categoryCounts={{}}
+        brandCounts={brandCounts}
       />
 
       <section className="rounded-[2rem] border border-slate-200 bg-white px-6 py-6 shadow-sm">
@@ -160,7 +180,11 @@ function Recommend() {
         {error ? <div className="mt-6"><RetryErrorCard message={error} onRetry={runRecommend} /></div> : null}
         
 
-        {filtered[0]?.summary ? (
+        {filtered[0]?.aiStatus && filtered[0].aiStatus !== "available" ? (
+          <div className="mt-6 rounded-2xl border border-blue-100 bg-blue-50 px-5 py-4 text-sm text-slate-700">
+            AI recommendations are down at the moment. Showing recommendations based on deterministic scoring instead.
+          </div>
+        ) : filtered[0]?.summary ? (
           <div className="mt-6 rounded-2xl border border-blue-100 bg-blue-50 px-5 py-4 text-sm text-slate-700">
             <span className="font-semibold text-slate-900">AI summary: </span>
             {filtered[0].summary}

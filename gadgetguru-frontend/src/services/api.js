@@ -183,6 +183,14 @@ export async function getGadgets(filters = {}) {
   return filtered;
 }
 
+export async function getBrandCounts() {
+  const response = await requestJson("/brands", {
+    method: "GET",
+  });
+
+  return response?.brands || {};
+}
+
 export async function getGadgetById(id) {
   const res = await requestJson("/compare-devices", {
     method: "POST",
@@ -203,11 +211,6 @@ export async function getGadgetById(id) {
 export async function getRecommendations(filters = {}) {
   const normalized = normalizeFilters(filters);
 
-  // Laptops path unchanged (kept for future)
-  if (normalized.categories.includes("Laptops") && !normalized.categories.includes("Phones")) {
-    return loadLaptops(filters);
-  }
-
   const response = await requestJson(API_RECOMMEND_PATH, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -215,6 +218,7 @@ export async function getRecommendations(filters = {}) {
       intent: priorityToIntent(normalized.priority),
       price_min: normalized.minPrice,
       price_max: normalized.maxPrice,
+      brands: normalized.brands,
       user_text: normalized.query || filters.userText || "",
     }),
   });

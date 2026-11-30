@@ -1,12 +1,20 @@
-import os
 import json
+import logging
+import os
+import threading
 import time
-import random
+
 from dotenv import load_dotenv
 from google import genai
+
 from .llm_card import render_llm_card
 
-load_dotenv()  # must run BEFORE reading the key
+load_dotenv()
+
+LOGGER = logging.getLogger(__name__)
+QUOTA_COOLDOWN_SECONDS = int(os.getenv("GEMINI_QUOTA_COOLDOWN_SECONDS", "3600"))
+TRANSIENT_COOLDOWN_SECONDS = int(os.getenv("GEMINI_TRANSIENT_COOLDOWN_SECONDS", "300"))
+CONFIGURATION_COOLDOWN_SECONDS = int(os.getenv("GEMINI_CONFIGURATION_COOLDOWN_SECONDS", "3600"))
 
 _api_key = os.getenv("GEMINI_API_KEY")
 if not _api_key:
@@ -24,10 +32,9 @@ INTENT_DEFINITIONS = {
     "design_durability": "the user prioritizes build quality and/or compact size — weight IP rating, weight in grams, and premium materials.",
 }
 
+SYSTEM_PROMPT = """You are an expert smartphone advisor for buyers in India.
 
-SYSTEM_PROMPT = """You are a phone recommendation expert.
-
-You receive a user's intent, optional free text, and a shortlist of phones.
+You receive a user's intent, optional free text, and a shortlist of up to 15 phones.
 Evaluate every candidate against the user's requirements.
 
 Return ONLY valid JSON in this exact shape:
@@ -37,7 +44,7 @@ Return ONLY valid JSON in this exact shape:
       "id": <int>,
       "rank": <int>,
       "ai_score": <int>,
-      "reason": "<one sentence for ranks 1-3 only>"
+      "reason": "<one sentence for ranks 1-5 only>"
     }
   ],
   "summary": "<one sentence overall>"
@@ -46,75 +53,134 @@ Return ONLY valid JSON in this exact shape:
 Rules:
 1. Evaluate every candidate provided. Do not omit any candidate.
 2. Return every candidate ID exactly once. Never invent an ID.
-3. Assign each candidate an AI score from 0 to 100 based on how well it
-   satisfies the user's intent and preferences.
-4. Rank all candidates from 1 (best) to N (worst), with no duplicate ranks.
-5. Return candidates ordered by rank, best first.
-6. Generate a concise, specific recommendation reason for ranks 1, 2, and 3 only.
-7. For ranks 4 and below, set "reason" to null.
-8. Consider the deterministic scorer's score as a useful signal, but make
-   your own intent-specific evaluation.
-9. Consider price and value, and account for stretch candidates.
-10. Do not simply favor the cheapest phone. Evaluate the relevant specifications
-    and the user's stated priorities.
-11. Avoid identical recommendations when different candidates offer
-    meaningfully different strengths.
-12. The overall summary should describe the recommendation results.
+3. Assign each candidate an `ai_score` (0-100) that strictly reflects your final fit ranking—start from the deterministic score (within +/- 12 points), reward phones matching `User notes`, and penalize phones that miss `User notes` (e.g., bulky phones when compact is requested) or are over-budget stretch picks.
+4. Rank all candidates from 1 (best) to N (worst) in strictly descending order of `ai_score`, with no duplicate ranks.
+5. Return candidates ordered by `rank`, best first.
+6. Generate a concise, specific recommendation `reason` (1 sentence) for ranks 1, 2, 3, 4, and 5 only.
+7. For ranks 6 and below, set "reason" to null.
+8. Elevate a candidate ranked #5-15 by the deterministic scorer into the Top 5 ONLY if `User notes` request a specific priority (e.g., compact size, iOS, clean UI, wireless charging) or a higher-ranked phone has an obvious spec compromise.
+9. Account for [STRETCH] candidates (~5% over budget): allow at most 1 [STRETCH] phone in the Top 5, and NEVER place a [STRETCH] phone at Rank #1 unless no in-budget candidate satisfies the user's explicit User notes.
+10. Avoid packing the Top 5 with redundant options: do not include multiple consecutive generations of the exact same model line (e.g., a base/pro model and its direct successor) in the Top 5 unless the user explicitly asks to compare generations or no distinct alternatives exist.
+11. Write `summary` as one natural, shopper-friendly sentence without mentioning internal scoring rules or formulas.
+12. STRICT GROUNDING: Rely exclusively on the specifications, features, and numbers explicitly provided in each candidate's card above. Never infer, assume, or pull specifications from external knowledge or other regional variants that are not written on the card. If any spec on the card is tagged [region-dependent], do NOT present it as guaranteed hardware; either omit it or note that availability varies by market.
+
 
 Do not wrap the JSON in markdown.
 Do not add keys outside the specified structure."""
 
 
-def rank(shortlist_rows: list[dict], intent: str, user_text: str) -> dict:
-    cards = []
+class GeminiUnavailableError(RuntimeError):
+    def __init__(self, ai_status: str):
+        self.ai_status = ai_status
+        super().__init__(f"Gemini is {ai_status}")
 
-    for i, r in enumerate(shortlist_rows, 1):
+
+class GeminiCircuitBreaker:
+    def __init__(self, clock=time.monotonic):
+        self._clock = clock
+        self._lock = threading.Lock()
+        self._status = None
+        self._retry_at = 0.0
+
+    def active_status(self):
+        with self._lock:
+            if self._status and self._clock() < self._retry_at:
+                return self._status
+            self._status = None
+            self._retry_at = 0.0
+            return None
+
+    def record_failure(self, ai_status: str, cooldown_seconds: int):
+        with self._lock:
+            self._status = ai_status
+            self._retry_at = self._clock() + max(0, cooldown_seconds)
+
+    def record_success(self):
+        with self._lock:
+            self._status = None
+            self._retry_at = 0.0
+
+    def reset(self):
+        self.record_success()
+
+
+_gemini_circuit = GeminiCircuitBreaker()
+
+
+def _status_code(error: Exception):
+    for candidate in (
+        getattr(error, "status_code", None),
+        getattr(error, "code", None),
+        getattr(getattr(error, "response", None), "status_code", None),
+    ):
+        try:
+            return int(candidate)
+        except (TypeError, ValueError):
+            continue
+    return None
+
+
+def _classify_provider_error(error: Exception):
+    code = _status_code(error)
+    message = str(error).lower()
+    error_name = type(error).__name__.lower()
+
+    if code == 429 or any(token in message for token in ("quota", "resource exhausted", "rate limit", "too many requests")):
+        return "quota_exhausted", QUOTA_COOLDOWN_SECONDS, "quota"
+
+    if code in (500, 502, 503, 504) or isinstance(error, (TimeoutError, ConnectionError)) or any(
+        token in message or token in error_name
+        for token in ("timeout", "timed out", "deadline exceeded", "connection", "network", "temporarily unavailable", "service unavailable", "unavailable")
+    ):
+        return "unavailable", TRANSIENT_COOLDOWN_SECONDS, "transient"
+
+    if code in (400, 401, 403) or any(token in message for token in ("api key", "authentication", "unauthorized", "forbidden", "invalid argument")):
+        return "unavailable", CONFIGURATION_COOLDOWN_SECONDS, "configuration"
+
+    return "unavailable", TRANSIENT_COOLDOWN_SECONDS, "provider"
+
+
+def _build_user_message(shortlist_rows: list[dict], intent: str, user_text: str) -> str:
+    cards = []
+    for index, row in enumerate(shortlist_rows, 1):
         card = render_llm_card(
-            r['specs'],
+            row["specs"],
             intent,
-            score=r.get('score'),
-            is_stretch=r.get('is_stretch', False),
+            score=row.get("score"),
+            is_stretch=row.get("is_stretch", False),
         )
-        score = r.get('score', '?')
-        cards.append(f"--- PHONE id={r['id']} (scorer rank #{i}, score {score}/100) ---\n{card}")
-    
-    intent_hint = INTENT_DEFINITIONS.get(intent, "")
-    user_msg = (
+        score = row.get("score", "?")
+        cards.append(f"--- PHONE id={row['id']} (scorer rank #{index}, score {score}/100) ---\n{card}")
+
+    return (
         f"Intent: {intent}\n"
-        f"Intent meaning: {intent_hint}\n"
+        f"Intent meaning: {INTENT_DEFINITIONS.get(intent, '')}\n"
         f"User notes: {user_text or '(none)'}\n\n"
         "Candidates:\n" + "\n\n".join(cards)
     )
 
-    resp = _call_with_retry(client, MODEL, user_msg, SYSTEM_PROMPT)
 
-    raw = resp.text.strip()
-    # strip accidental markdown fences
-    if raw.startswith("```"):
-        raw = raw.split("```")[1].lstrip("json").strip()
-    return json.loads(raw)
+def rank(shortlist_rows: list[dict], intent: str, user_text: str) -> dict:
+    active_status = _gemini_circuit.active_status()
+    if active_status:
+        raise GeminiUnavailableError(active_status)
 
-def _call_with_retry(client, model, user_msg, system_prompt, max_attempts=5):
-    """Retry on transient 5xx/429 errors with exponential backoff."""
-    last_error = None
-    for attempt in range(1, max_attempts + 1):
-        try:
-            resp = client.models.generate_content(
-                model=model,
-                contents=user_msg,
-                config={"system_instruction": system_prompt, "temperature": 0.3},
-            )
-            return resp
-        except Exception as e:
-            last_error = e
-            err_str = str(e)
-            # Retry on 503 (overloaded), 429 (rate limit), 500 (server error)
-            if any(code in err_str for code in ("503", "429", "500", "502", "504")):
-                if attempt < max_attempts:
-                    wait = (2 ** attempt) + random.uniform(0, 1)
-                    print(f"Gemini {err_str[:60]}... retrying in {wait:.0f}s (attempt {attempt}/{max_attempts})")
-                    time.sleep(wait)
-                    continue
-            # Non-retryable (auth, bad request) — raise immediately
-            raise
-    raise last_error
+    user_message = _build_user_message(shortlist_rows, intent, user_text)
+    try:
+        response = client.models.generate_content(
+            model=MODEL,
+            contents=user_message,
+            config={"system_instruction": SYSTEM_PROMPT, "temperature": 0.3},
+        )
+        raw = response.text.strip()
+        if raw.startswith("```"):
+            raw = raw.split("```")[1].lstrip("json").strip()
+        result = json.loads(raw)
+    except Exception as error:
+        ai_status, cooldown_seconds, category = _classify_provider_error(error)
+        _gemini_circuit.record_failure(ai_status, cooldown_seconds)
+        LOGGER.warning("Gemini %s failure; deterministic fallback enabled for %s seconds (%s)", category, cooldown_seconds, type(error).__name__)
+        raise GeminiUnavailableError(ai_status) from error
+
+    _gemini_circuit.record_success()
+    return result

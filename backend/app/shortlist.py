@@ -2,13 +2,19 @@ import psycopg
 from psycopg.rows import dict_row
 
 
-def shortlist(conn, intent, price_min, price_max, limit=250, min_release_year=2024, allow_stretch=True):
+def shortlist(conn, intent, price_min, price_max, limit=250, min_release_year=2024, allow_stretch=True, brands=None):
     """
     SQL pre-filter with optional stretch tier.
 
     Returns phones in [effective_min, price_max] as regular candidates,
     plus up to 2 phones in (price_max, stretch_max] flagged with is_stretch=True.
     """
+
+    brands = [
+        brand.strip().lower()
+        for brand in (brands or [])
+        if brand and brand.strip()
+    ]
     if price_max >= 50000:
         effective_min = max(price_min, int(price_max * 0.45))
     elif price_max >= 15000:
@@ -27,6 +33,7 @@ def shortlist(conn, intent, price_min, price_max, limit=250, min_release_year=20
             SELECT id, brand, model_name, price_min_inr, specs, false AS is_stretch
             FROM phones
             WHERE has_price_data = true
+              AND (%s::text[] = ARRAY[]::text[] OR LOWER(brand) = ANY(%s::text[]))
               AND price_min_inr BETWEEN %s AND %s
               AND COALESCE(
                   NULLIF(LEFT(specs->'identity'->>'release_date_iso', 4), '')::int,
@@ -35,7 +42,7 @@ def shortlist(conn, intent, price_min, price_max, limit=250, min_release_year=20
               ) >= %s
             ORDER BY price_min_inr DESC
             LIMIT %s
-        """, (effective_min, price_max, min_release_year, limit))
+        """, (brands, brands, effective_min, price_max, min_release_year, limit))
         in_budget = cur.fetchall()
 
         if not allow_stretch:
@@ -46,6 +53,7 @@ def shortlist(conn, intent, price_min, price_max, limit=250, min_release_year=20
             SELECT id, brand, model_name, price_min_inr, specs, true AS is_stretch
             FROM phones
             WHERE has_price_data = true
+              AND (%s::text[] = ARRAY[]::text[] OR LOWER(brand) = ANY(%s::text[]))
               AND price_min_inr > %s
               AND price_min_inr <= %s
               AND COALESCE(
@@ -54,8 +62,8 @@ def shortlist(conn, intent, price_min, price_max, limit=250, min_release_year=20
                   2025
               ) >= %s
             ORDER BY price_min_inr ASC
-            LIMIT 10
-        """, (price_max, stretch_max, min_release_year))
+            LIMIT 2
+        """, (brands, brands, price_max, stretch_max, min_release_year))
         stretch = cur.fetchall()
 
     return in_budget + stretch

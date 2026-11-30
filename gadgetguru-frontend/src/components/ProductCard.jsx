@@ -2,7 +2,7 @@ import { BatteryCharging, Bookmark, ExternalLink, Gauge, HardDrive, MemoryStick,
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useGadgetUI } from "../context/GadgetContext";
-import { formatPrice, getGadgetPriceUrl } from "../lib/gadgetData";
+import { formatPrice, getRetailerUrls } from "../lib/gadgetData";
 
 function ImageFallback() {
   return <div className="h-full w-full bg-[linear-gradient(135deg,#dbeafe,#e2e8f0,#f8fafc)]" />;
@@ -69,7 +69,7 @@ function ProductCard({ gadget, layout = "grid" }) {
     removeFromWatchlist,
   } = useGadgetUI();
   const listLayout = layout === "list";
-  const priceUrl = getGadgetPriceUrl(gadget);
+  const retailerUrls = getRetailerUrls(gadget);
 
   return (
     <article
@@ -195,15 +195,27 @@ function ProductCard({ gadget, layout = "grid" }) {
           <div className="text-2xl font-extrabold text-blue-600">{formatPrice(gadget.price)}</div>
         </div>
 
-        <div className="mt-auto grid grid-cols-2 gap-2 pt-5">
+        <div className="mt-auto grid grid-cols-3 gap-2 pt-5">
           <button
             type="button"
             onClick={() => {
-              if (priceUrl) window.open(priceUrl, "_blank", "noopener,noreferrer");
+              if (retailerUrls.amazonIndia) window.open(retailerUrls.amazonIndia, "_blank", "noopener,noreferrer");
             }}
+            disabled={!retailerUrls.amazonIndia}
             className="flex h-11 items-center justify-center gap-2 rounded-lg border border-slate-300 text-sm font-semibold text-slate-700 transition hover:border-blue-500 hover:text-blue-700 disabled:cursor-not-allowed disabled:border-slate-200 disabled:text-slate-300"
           >
-            View Price
+            Amazon
+            <ExternalLink className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (retailerUrls.flipkart) window.open(retailerUrls.flipkart, "_blank", "noopener,noreferrer");
+            }}
+            disabled={!retailerUrls.flipkart}
+            className="flex h-11 items-center justify-center gap-2 rounded-lg border border-slate-300 text-sm font-semibold text-slate-700 transition hover:border-blue-500 hover:text-blue-700 disabled:cursor-not-allowed disabled:border-slate-200 disabled:text-slate-300"
+          >
+            Flipkart
             <ExternalLink className="h-4 w-4" />
           </button>
           <button

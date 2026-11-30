@@ -19,35 +19,25 @@ function valueOrFallback(value, fallback = "Not listed") {
   return fallback;
 }
 
-function getFirstUrl(...values) {
-  return values.find((value) => typeof value === "string" && value.trim())?.trim() || "";
+function validRetailerUrl(value) {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" ? url.href : "";
+  } catch {
+    return "";
+  }
 }
 
-function getFirstVariantUrl(variants) {
-  if (!Array.isArray(variants)) return "";
-  for (const variant of variants) {
-    const url = getFirstUrl(variant?.price_url, variant?.priceUrl, variant?.buy_url, variant?.product_url, variant?.url, variant?.link);
-    if (url) return url;
-  }
-  return "";
+export function getRetailerUrls(gadget) {
+  const urls = gadget?.retailer_urls ?? gadget?.retailerUrls ?? {};
+  return {
+    amazonIndia: validRetailerUrl(urls.amazon_india ?? urls.amazonIndia),
+    flipkart: validRetailerUrl(urls.flipkart),
+  };
 }
 
 export function getGadgetPriceUrl(gadget) {
-  return getFirstUrl(
-    gadget?.selectedVariant?.price_url,
-    gadget?.selectedVariant?.priceUrl,
-    gadget?.selected_variant?.price_url,
-    gadget?.selected_variant?.priceUrl,
-    getFirstVariantUrl(gadget?.validVariants),
-    getFirstVariantUrl(gadget?.variants),
-    gadget?.priceUrl,
-    gadget?.price_url,
-    gadget?.externalUrl,
-    gadget?.buy_url,
-    gadget?.product_url,
-    gadget?.url,
-    gadget?.link
-  );
+  return getRetailerUrls(gadget).amazonIndia;
 }
 
 function formatCompactNumber(value) {
@@ -86,7 +76,7 @@ export function normalizePhoneGadget(rawPhone, index) {
   const phone = normalizePhoneList([rawPhone])[0];
   const selectedVariant = phone?.selectedVariant ?? phone?.selected_variant ?? phone?.validVariants?.[0] ?? null;
   const price = toNumber(selectedVariant?.price_inr ?? phone?.price_inr, 0);
-  const priceUrl = getGadgetPriceUrl(phone);
+  const retailerUrls = getRetailerUrls(phone);
   const originalPrice = Math.round(price * 1.12);
   const trustScore = Math.round(
     toNumber(phone?.finalScore, 0) ||
@@ -125,9 +115,8 @@ export function normalizePhoneGadget(rawPhone, index) {
     refreshRate: toNumber(phone.refresh_rate_hz, 60),
     chipset: valueOrFallback(phone.processor_name, "Mobile chipset"),
     camera: toNumber(phone.rear_camera_main_mp ?? phone.rear_camera_mp, 0),
-    priceUrl,
-    price_url: priceUrl,
-    externalUrl: priceUrl || phone?.buy_url || phone?.product_url || phone?.url || "",
+    retailer_urls: phone?.retailer_urls ?? phone?.retailerUrls ?? {},
+    retailerUrls,
     offers: defaultOffers,
     variants:
       phone.validVariants?.length > 0
@@ -136,8 +125,6 @@ export function normalizePhoneGadget(rawPhone, index) {
             ram: toNumber(variant.ram_gb, 0),
             storage: toNumber(variant.storage_gb, 0),
             price: toNumber(variant.price_inr, 0),
-            price_url: getGadgetPriceUrl(variant),
-            priceUrl: getGadgetPriceUrl(variant),
           }))
         : [
             {
@@ -145,8 +132,6 @@ export function normalizePhoneGadget(rawPhone, index) {
               ram: toNumber(phone.ram_gb, 0),
               storage: toNumber(phone.storage_gb, 0),
               price,
-              price_url: priceUrl,
-              priceUrl,
             },
           ],
   };
