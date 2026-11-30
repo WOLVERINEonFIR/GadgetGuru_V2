@@ -1,5 +1,4 @@
 import { enrichGadget, normalizePhoneGadget } from "./gadgetData";
-
 const PRIORITY_TO_INTENT = {
   balanced: "everyday_value",
   gaming: "performance_gaming",
@@ -9,14 +8,30 @@ const PRIORITY_TO_INTENT = {
   design: "design_durability",
 };
 
+const VALID_INTENTS = new Set([
+  "everyday_value",
+  "performance_gaming",
+  "camera_creation",
+  "battery_endurance",
+  "media_productivity",
+  "design_durability",
+]);
+
 export function priorityToIntent(priority) {
-  return PRIORITY_TO_INTENT[priority] || "everyday_value";
+  const normalized = String(priority || "").trim().toLowerCase();
+
+  if (VALID_INTENTS.has(normalized)) {
+    return normalized;
+  }
+
+  return PRIORITY_TO_INTENT[normalized] || "everyday_value";
 }
 
 
 export function adaptRecommendation(response) {
   const picks = Array.isArray(response?.picks) ? response.picks : [];
   const summary = response?.summary || "";
+  const aiStatus = response?.ai_status || "available";
 
   return picks.map((pick, index) => {
     const raw = {
@@ -27,14 +42,10 @@ export function adaptRecommendation(response) {
       model_name: pick.model_name,
       name: pick.model_name,
       price_inr: pick.price_min_inr,
+      retailer_urls: pick.retailer_urls,
     };
 
     const gadget = enrichGadget(normalizePhoneGadget(raw, index));
-
-    const offerUrl =
-      pick.specs?.price_offers?.[0]?.offer_url ||
-      pick.specs?.price_offers?.[0]?.source_url ||
-      "";
 
     return {
       ...gadget,
@@ -43,10 +54,8 @@ export function adaptRecommendation(response) {
       aiScore: pick.ai_score,
       reason: pick.reason || "",
       summary,
+      aiStatus,
       stretch: pick.is_stretch === true,
-      priceUrl: offerUrl || gadget.priceUrl || "",
-      price_url: offerUrl || gadget.price_url || "",
-      externalUrl: offerUrl || gadget.externalUrl || "",
     };
   });
 }

@@ -2,18 +2,21 @@ import { ChevronDown, ChevronUp, Search, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { formatPrice, quickPriceRanges } from "../lib/gadgetData";
 
-const phonePreferences = ["balanced", "gaming", "camera", "battery", "display"];
-const laptopPreferences = ["basic", "gaming", "coding", "productivity", "portability", "multimedia"];
-const ramOptions = [0, 4, 6, 8, 12, 16, 32];
-const storageOptions = [0, 64, 128, 256, 512, 1024];
-const defaultCategories = ["Phones"];
+const phonePreferences = [
+  { value: "everyday_value", label: "Everyday Value" },
+  { value: "performance_gaming", label: "Performance & Gaming" },
+  { value: "camera_creation", label: "Camera & Content Creation" },
+  { value: "battery_endurance", label: "Battery Endurance" },
+  { value: "media_productivity", label: "Media & Productivity" },
+  { value: "design_durability", label: "Design & Durability" },
+];
 
 function getPreferenceOptions(category) {
   return category === "Laptops" ? laptopPreferences : phonePreferences;
 }
 
 function getDefaultPriority(category) {
-  return category === "Laptops" ? "basic" : "balanced";
+  return category === "Laptops" ? "" : "everyday_value";
 }
 
 function Section({ title, open, onToggle, children }) {
@@ -40,7 +43,7 @@ function FiltersSidebar({ filters, setFilters, categoryCounts, brandCounts }) {
     notes: true,
   });
 
-  const selectedCategory = filters.categories.length === 1 ? filters.categories[0] : null;
+  const selectedCategory = "Phones";
   const brands = useMemo(() => Object.keys(brandCounts).sort(), [brandCounts]);
   const totalBrandMatches = useMemo(
     () => Object.values(brandCounts).reduce((sum, count) => sum + Number(count || 0), 0),
@@ -51,31 +54,13 @@ function FiltersSidebar({ filters, setFilters, categoryCounts, brandCounts }) {
   const activeCategory = selectedCategory || "Phones";
   const preferenceOptions = getPreferenceOptions(activeCategory);
   const resetPriority = getDefaultPriority(activeCategory);
-  const hasCategoryFilter = Boolean(selectedCategory);
   const hasPriorityFilter = Boolean(filters.priority) && filters.priority !== resetPriority;
   const activeFilterCount =
-    (hasCategoryFilter ? 1 : 0) +
     filters.brands.length +
     (hasPriorityFilter ? 1 : 0) +
-    (filters.minRam ? 1 : 0) +
-    (filters.minStorage ? 1 : 0) +
     (filters.minPrice > 0 || filters.maxPrice < 200000 ? 1 : 0);
 
   const activeChips = [
-    ...(hasCategoryFilter
-      ? [
-          {
-            label: selectedCategory,
-            onRemove: () =>
-              setFilters((current) => ({
-                ...current,
-                categories: defaultCategories,
-                brands: [],
-                priority: getDefaultPriority("Phones"),
-              })),
-          },
-        ]
-      : []),
     ...filters.brands.map((value) => ({
       label: value,
       onRemove: () =>
@@ -89,17 +74,6 @@ function FiltersSidebar({ filters, setFilters, categoryCounts, brandCounts }) {
           {
             label: filters.priority[0].toUpperCase() + filters.priority.slice(1),
             onRemove: () => setFilters((current) => ({ ...current, priority: resetPriority })),
-          },
-        ]
-      : []),
-    ...(filters.minRam
-      ? [{ label: `${filters.minRam}GB RAM+`, onRemove: () => setFilters((current) => ({ ...current, minRam: 0 })) }]
-      : []),
-    ...(filters.minStorage
-      ? [
-          {
-            label: filters.minStorage >= 1024 ? "1TB+" : `${filters.minStorage}GB+`,
-            onRemove: () => setFilters((current) => ({ ...current, minStorage: 0 })),
           },
         ]
       : []),
@@ -157,8 +131,6 @@ function FiltersSidebar({ filters, setFilters, categoryCounts, brandCounts }) {
               maxPrice: 200000,
               sortBy: "value",
               priority: getDefaultPriority("Phones"),
-              minRam: 0,
-              minStorage: 0,
             })
           }
           className="text-sm font-semibold text-blue-600 transition hover:text-blue-700"
@@ -184,28 +156,6 @@ function FiltersSidebar({ filters, setFilters, categoryCounts, brandCounts }) {
       ) : null}
 
       <div className="mt-6 space-y-5">
-        <Section title="Category" open={sections.category} onToggle={() => setSections((current) => ({ ...current, category: !current.category }))}>
-          <div className="space-y-3">
-            {["Phones", "Laptops"].map((category) => (
-              <label key={category} className="flex cursor-pointer items-center justify-between rounded-xl bg-slate-50 px-3 py-2">
-                <div className="flex items-center gap-3">
-                  <input
-                    type="radio"
-                    name="category"
-                    checked={selectedCategory === category}
-                    onChange={() => toggleCategory(category)}
-                    className="h-4 w-4 border-slate-300 text-blue-600"
-                  />
-                  <span className="text-sm text-slate-700">{category}</span>
-                </div>
-                <span className="rounded-full bg-white px-2 py-1 text-xs font-semibold text-slate-500">
-                  {categoryCounts[category] || 0}
-                </span>
-              </label>
-            ))}
-          </div>
-        </Section>
-
         <Section title="Brand" open={sections.brand} onToggle={() => setSections((current) => ({ ...current, brand: !current.brand }))}>
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-slate-400" />
@@ -263,43 +213,24 @@ function FiltersSidebar({ filters, setFilters, categoryCounts, brandCounts }) {
           <div className="flex flex-wrap gap-2">
             {preferenceOptions.map((preference) => (
               <button
-                key={preference}
+                key={preference.value}
                 type="button"
-                onClick={() => setFilters((current) => ({ ...current, priority: preference }))}
+                onClick={() =>
+                  setFilters((current) => ({
+                    ...current,
+                    priority: preference.value,
+                  }))
+                }
                 className={[
-                  "rounded-full border px-3 py-2 text-xs font-semibold capitalize transition",
-                  filters.priority === preference
+                  "rounded-full border px-3 py-2 text-xs font-semibold transition",
+                  filters.priority === preference.value
                     ? "border-blue-600 bg-blue-50 text-blue-700"
                     : "border-slate-200 bg-white text-slate-600 hover:border-blue-500 hover:text-blue-700",
                 ].join(" ")}
               >
-                {preference}
+                {preference.label}
               </button>
             ))}
-          </div>
-          <div className="mt-3 grid grid-cols-2 gap-2">
-            <select
-              value={filters.minRam}
-              onChange={(event) => setFilters((current) => ({ ...current, minRam: Number(event.target.value) }))}
-              className="rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-blue-500"
-            >
-              {ramOptions.map((ram) => (
-                <option key={ram} value={ram}>
-                  {ram === 0 ? "RAM" : `${ram} GB+`}
-                </option>
-              ))}
-            </select>
-            <select
-              value={filters.minStorage}
-              onChange={(event) => setFilters((current) => ({ ...current, minStorage: Number(event.target.value) }))}
-              className="rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-blue-500"
-            >
-              {storageOptions.map((storage) => (
-                <option key={storage} value={storage}>
-                  {storage === 0 ? "Storage" : storage >= 1024 ? "1 TB+" : `${storage} GB+`}
-                </option>
-              ))}
-            </select>
           </div>
         </Section>
 

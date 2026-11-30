@@ -1,3 +1,6 @@
+from .regional import is_region_dependent
+
+
 def render_llm_card(
     specs: dict,
     intent: str,
@@ -28,31 +31,42 @@ def render_llm_card(
     if tags:
         lines.append("Strength Profile: " + ", ".join(tags))
 
-    # ---- Performance & Memory ----
+    # ---- Performance & Memory (India-matched base variant) ----
     perf = specs.get("performance", {})
     chip = perf.get("chipset", {}).get("variants", [])
     perf_bits = []
     if chip:
         perf_bits.append(f"{chip[0].get('model')} ({chip[0].get('process_nm')}nm)")
-    mem = specs.get("memory", {})
-    if mem.get("ram_gb_options") or mem.get("storage_gb_options"):
+
+    base_ram, base_sto = None, None
+    india_offers = [
+        o for o in (specs.get("price_offers") or [])
+        if (o.get("market") or "").lower() == "india" and o.get("amount")
+    ]
+    if india_offers:
+        cheapest = min(india_offers, key=lambda o: o["amount"])
+        v_map = {v.get("variant_id"): v for v in (specs.get("variants") or [])}
+        matched_v = v_map.get(cheapest.get("variant_id"), {})
+        base_ram = matched_v.get("ram_gb")
+        base_sto = matched_v.get("storage_gb")
+
+    # Fallback if no India offer matched
+    if not base_ram or not base_sto:
+        mem = specs.get("memory", {})
         ram_opt = mem.get("ram_gb_options") or []
         sto_opt = mem.get("storage_gb_options") or []
         if ram_opt and sto_opt:
-            perf_bits.append(f"Base {min(ram_opt)}GB/{min(sto_opt)}GB")
+            base_ram, base_sto = min(ram_opt), min(sto_opt)
+
+    if base_ram and base_sto:
+        perf_bits.append(f"Base {base_ram}GB/{base_sto}GB")
     if perf_bits:
         lines.append("Performance: " + " | ".join(perf_bits))
 
-    bench_bits = [
-        f"{b.get('test_name')} {b.get('version') or ''}: {b.get('score')}".strip()
-        for b in perf.get("benchmark_results", [])
-        if b.get("test_name") in ("AnTuTu", "GeekBench")
-    ]
-    if bench_bits:
-        lines.append("Benchmarks: " + " | ".join(bench_bits))
 
     # ---- Battery ----
     bat = specs.get("battery", {})
+    bat_raw = str(bat)
     wired_w = (bat.get("wired_charging") or {}).get("max_power_w")
     wireless_w = (bat.get("wireless_charging") or {}).get("max_power_w")
     use_min = bat.get("active_use_score_minutes")
@@ -63,6 +77,11 @@ def render_llm_card(
         bat_line += f", {wireless_w}W wireless"
     if use_min:
         bat_line += f", ~{use_min // 60}h{use_min % 60:02d}m active use"
+    if is_region_dependent(bat.get("type"), bat_raw):
+        bat_line += " [region-dependent]"
+    elif wireless_w and is_region_dependent(str(bat.get("wireless_charging")), bat_raw):
+        bat_line += " (wireless charging region-dependent)"
+
     lines.append(bat_line)
 
     # ---- Camera ----
@@ -70,6 +89,8 @@ def render_llm_card(
     cam_mods = cams.get("modules", [])
     rear = next((m for m in cam_mods if m.get("position") == "rear"), None)
     if rear:
+        raw_mod = str(rear.get("raw_modules") or "").lower()
+        has_regional_note = "market/region dependent" in raw_mod or "region dependent" in raw_mod
         lens_bits = []
         for lens in rear.get("lenses", []):
             bit = f"{lens.get('type')} {lens.get('resolution_mp')}MP"
@@ -77,12 +98,11 @@ def render_llm_card(
                 bit += f" f/{lens.get('aperture')}"
             if lens.get("ois"):
                 bit += " OIS"
+            if is_region_dependent(lens.get("raw"), rear.get("raw_modules")):
+                bit += " [region-dependent]"
+
             lens_bits.append(bit)
-        if lens_bits:
-            cam_line = "Rear camera: " + "; ".join(lens_bits)
-            if intent == "camera_creation" and cams.get("rear_video"):
-                cam_line += f" | Video: {cams.get('rear_video')}"
-            lines.append(cam_line)
+
 
     # ---- Display ----
     disp = (specs.get("displays") or [{}])[0]
@@ -101,12 +121,17 @@ def render_llm_card(
     # ---- Build (handles both flat and nested materials dict) ----
     phys = specs.get("physical", {})
     mats = phys.get("materials") or {}
+    phys_raw = str(phys)
     build_bits = []
     if phys.get("weight_g"):
-        build_bits.append(f"{phys.get('weight_g')}g")
+        w_label = f"{phys.get('weight_g')}g"
+        if is_region_dependent(w_label, phys_raw):
+            w_label += " [region-dependent]"
+        build_bits.append(w_label)
     wr = (phys.get("water_resistance") or {}).get("rating")
     if wr:
-        build_bits.append(wr)
+        wr_label = f"{wr} [region-dependent]" if is_region_dependent(wr, phys_raw) else wr
+        build_bits.append(wr_label)
     frame = phys.get("frame_material") or mats.get("frame_material")
     if frame:
         build_bits.append(frame)

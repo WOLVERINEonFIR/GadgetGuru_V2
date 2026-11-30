@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useGadgetUI } from "../context/GadgetContext";
 import { useGadget } from "../hooks/useGadget";
-import { formatPrice, getGadgetPriceUrl } from "../lib/gadgetData";
+import { formatPrice, getRetailerUrls } from "../lib/gadgetData";
 import { specConfig } from "../lib/specs";
 import ProductCardSkeleton from "./ProductCardSkeleton";
 import RetryErrorCard from "./RetryErrorCard";
@@ -66,7 +66,7 @@ function GadgetDetailDrawer() {
 
   const open = Boolean(activeDrawerGadget);
   const gadget = useMemo(() => data || activeDrawerGadget, [activeDrawerGadget, data]);
-  const priceUrl = getGadgetPriceUrl(gadget);
+  const retailerUrls = getRetailerUrls(gadget);
   const specSections = useMemo(() => specConfig, []);
 
   return (
@@ -271,7 +271,7 @@ function GadgetDetailDrawer() {
               ) : null}
             </div>
 
-            <div className="sticky bottom-0 grid grid-cols-2 gap-3 border-t border-slate-200 bg-white px-6 py-4">
+            <div className="sticky bottom-0 grid grid-cols-3 gap-3 border-t border-slate-200 bg-white px-6 py-4">
               <button
                 type="button"
                 onClick={() => {
@@ -285,13 +285,27 @@ function GadgetDetailDrawer() {
               <button
                 type="button"
                 onClick={() => {
-                  if (priceUrl) {
-                    window.open(priceUrl, "_blank", "noopener,noreferrer");
+                  if (retailerUrls.amazonIndia) {
+                    window.open(retailerUrls.amazonIndia, "_blank", "noopener,noreferrer");
                   }
                 }}
+                disabled={!retailerUrls.amazonIndia}
                 className="flex h-12 items-center justify-center gap-2 rounded-xl bg-blue-600 text-sm font-semibold text-white transition hover:bg-blue-700"
               >
-                View Price
+                Amazon
+                <ExternalLink className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (retailerUrls.flipkart) {
+                    window.open(retailerUrls.flipkart, "_blank", "noopener,noreferrer");
+                  }
+                }}
+                disabled={!retailerUrls.flipkart}
+                className="flex h-12 items-center justify-center gap-2 rounded-xl bg-blue-600 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-300"
+              >
+                Flipkart
                 <ExternalLink className="h-4 w-4" />
               </button>
             </div>

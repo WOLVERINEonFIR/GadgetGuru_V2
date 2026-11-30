@@ -15,6 +15,7 @@ Design notes:
 
 import math
 import re
+from .regional import is_region_dependent
 
 
 # ============================================================
@@ -117,9 +118,9 @@ def derive_chipset_tier(chipset_name):
             return "ultimate"
         if re.search(r"9[0-3]00", text):
             return "flagship"
-        if re.search(r"8[0-3]00", text):
+        if re.search(r"8[0-5]00", text):
             return "upper_mid"
-        if re.search(r"7[2-3]00", text):
+        if re.search(r"7[2-5]00", text):
             return "midrange"
         if re.search(r"7050", text):
             return "midrange"
@@ -129,6 +130,8 @@ def derive_chipset_tier(chipset_name):
             return "budget"
 
     if "exynos" in text:
+        if re.search(r"2[5-9]00", text):
+            return "ultimate"
         if re.search(r"(2400|2300|2200|2100)", text):
             return "flagship"
         if re.search(r"1480", text):
@@ -147,6 +150,7 @@ GPU_TIER_MAP = {
     "adreno 840": "ultimate",
     "adreno 830": "ultimate",
     "immortalis-g925": "ultimate",
+    "xclipse 960": "ultimate",
     "xclipse 950": "ultimate",
 
     "adreno 750": "flagship",
@@ -174,6 +178,7 @@ GPU_TIER_MAP = {
     "mali-g610": "midrange",
     "mali-g68": "midrange",
     "mali-g57": "midrange",
+    "xclipse 530": "midrange",
 }
 
 
@@ -329,6 +334,7 @@ def _score_camera(specs):
     for lens in lenses:
         if not isinstance(lens, dict):
             continue
+        is_regional = is_region_dependent(lens.get("raw"), rear_module.get("raw_modules"))
         mp = _to_float(lens.get("resolution_mp")) or 0
         if mp > main_mp:
             main_mp = mp
@@ -338,14 +344,15 @@ def _score_camera(specs):
         ltype = str(lens.get("type") or "").lower()
         if "ultra" in ltype:
             has_ultrawide = True
-        if "periscope" in ltype:
+        if "periscope" in ltype and not is_regional:
             has_periscope = True
             if lens.get("ois") is True:
                 tele_ois = True
-        elif "telephoto" in ltype:
+        elif "telephoto" in ltype and not is_regional:
             has_tele = True
             if lens.get("ois") is True:
                 tele_ois = True
+
 
     score = 0
 
@@ -539,6 +546,11 @@ def _score_battery(specs):
             score += 3
 
     # Wireless charging
+    wireless_obj = bat.get("wireless_charging") or {}
+    wireless = _to_float(wireless_obj.get("max_power_w")) or 0
+    if wireless > 0 and not is_region_dependent(str(wireless_obj), str(bat)):
+        score += 12 if wireless >= 20 else 7
+
     wireless = _to_float((bat.get("wireless_charging") or {}).get("max_power_w")) or 0
     if wireless >= 20:
         score += 12
@@ -567,13 +579,19 @@ def _score_build(specs):
         elif weight <= 240: score += 4
 
     # 2. IP Rating (max 35)
-    ip = str(((phys.get("water_resistance") or {}).get("rating")) or "").upper()
+    ip_raw = ((phys.get("water_resistance") or {}).get("rating")) or ""
+    ip = str(ip_raw).upper()
+    ip_pts = 0
     if ip.startswith("IP68") or ip.startswith("IP69"): score += 35
     elif ip.startswith("IP67"): score += 28
     elif ip.startswith("IP66"): score += 22
     elif ip.startswith("IP65"): score += 16
     elif ip.startswith("IP54") or ip.startswith("IP53"): score += 10
     elif ip.startswith("IP52") or ip.startswith("IPX"): score += 5
+
+    if is_region_dependent(ip_raw, str(phys)):
+        ip_pts = ip_pts // 2
+    score += ip_pts
 
     # 3. Chassis Materials (max 22)
     mats = phys.get("materials", {}) or {}
@@ -689,6 +707,9 @@ def score_and_rank(phones, intent, top_n=20, price_max=None):
             elif 0 < inches < 6.45:
                 total = round(max(0.0, total - 4.0), 1)
 
+        # 3. Slight penalty for over-budget stretch candidates
+        if p.get("is_stretch"):
+            total = round(max(0.0, total - 4.0), 1)
 
         # Append AFTER all adjustments to `total` are finished
         enriched = {**p, "score": total, "scores": subs}

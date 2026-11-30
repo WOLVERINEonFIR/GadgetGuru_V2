@@ -70,13 +70,13 @@ def main():
                             cur.execute("""
                                 INSERT INTO prices
                                   (phone_id, amount, currency, market, source_name,
-                                   offer_url, observed_at)
-                                VALUES (%s,%s,%s,%s,%s,%s,%s)
+                                   observed_at)
+                                VALUES (%s,%s,%s,%s,%s,%s)
                             """, (
                                 phone_id, offer["amount"],
                                 offer.get("currency", "INR"),
                                 offer.get("market"), offer.get("source_name"),
-                                offer.get("offer_url"), offer.get("observed_at"),
+                                offer.get("observed_at"),
                             ))
 
                     conn.commit()
