@@ -18,7 +18,7 @@ CONFIGURATION_COOLDOWN_SECONDS = int(os.getenv("GEMINI_CONFIGURATION_COOLDOWN_SE
 
 _api_key = os.getenv("GEMINI_API_KEY")
 client = genai.Client(api_key=_api_key) if _api_key else None
-MODEL = "gemini-3.5-flash-lite"
+MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
 
 INTENT_DEFINITIONS = {
     "performance_gaming": "the user wants maximum gaming and processing performance — prioritize AnTuTu/GeekBench scores, chipset tier, and high refresh rate.",

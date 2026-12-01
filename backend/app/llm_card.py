@@ -103,6 +103,8 @@ def render_llm_card(
 
             lens_bits.append(bit)
 
+        if lens_bits:
+            lines.append("Camera: " + ", ".join(lens_bits))
 
     # ---- Display ----
     disp = (specs.get("displays") or [{}])[0]

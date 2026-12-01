@@ -143,6 +143,15 @@ def derive_chipset_tier(chipset_name):
         if re.search(r"850", text):
             return "budget"
 
+    if "helio" in text:
+        if re.search(r"g9[0-9]|g100", text):
+            return "budget_mid"
+        return "budget"
+
+    if "unisoc" in text or "tiger" in text:
+        return "budget"
+
+
     return None
 
 
@@ -150,36 +159,44 @@ GPU_TIER_MAP = {
     "adreno 840": "ultimate",
     "adreno 830": "ultimate",
     "immortalis-g925": "ultimate",
+    "immortalis-g1": "ultimate",
+    "mali-g1": "ultimate",
     "xclipse 960": "ultimate",
     "xclipse 950": "ultimate",
+    "apple gpu": "ultimate",
 
+    "adreno 829": "flagship",
     "adreno 750": "flagship",
     "adreno 740": "flagship",
     "immortalis-g720": "flagship",
-    "mali-g715": "flagship",
-    "mali-g710": "flagship",
+    "immortalis-g715": "flagship",
+    "mali-g725": "flagship",
+    "mali-g720": "flagship",
     "xclipse 940": "flagship",
-    "apple gpu": "ultimate",
 
-    "adreno 829": "upper_mid",
     "adreno 825": "upper_mid",
     "adreno 735": "upper_mid",
     "adreno 732": "upper_mid",
     "adreno 730": "upper_mid",
-    "mali-g720": "upper_mid",
+    "mali-g715": "upper_mid",
+    "mali-g710": "upper_mid",
     "mali-g615": "upper_mid",
-    "xclipse 920": "upper_mid",
+    "adreno 810": "upper_mid",
+    "adreno 722": "upper_mid",
 
-    "adreno 722": "midrange",
     "adreno 720": "midrange",
     "adreno 710": "midrange",
     "adreno 650": "midrange",
     "adreno 660": "midrange",
+    "adreno 619": "midrange",
+    "xclipse 920": "midrange",
+    "xclipse 530": "midrange",
+    "mali-g620": "midrange",
     "mali-g610": "midrange",
     "mali-g68": "midrange",
     "mali-g57": "midrange",
-    "xclipse 530": "midrange",
 }
+
 
 
 def derive_gpu_tier(gpu_name, fallback=None):
@@ -314,6 +331,8 @@ def _score_gaming(specs):
         score += 7
     elif "ufs" in storage:
         score += 4
+    else:
+        score += 7  # Neutral fallback when storage standard is omitted
 
     return clamp_score(score)
 
@@ -496,12 +515,14 @@ def _score_battery(specs):
     bat = specs.get("battery", {}) or {}
     score = 0
 
-    # Capacity — 100% coverage, primary signal
+    # Capacity — 100% coverage, primary signal (max 42)
     capacity = _to_float(bat.get("capacity_mah")) or 0
-    if capacity >= 7000:
-        score += 34
+    if capacity >= 8000:
+        score += 42
+    elif capacity >= 7000:
+        score += 38
     elif capacity >= 6000:
-        score += 30
+        score += 31
     elif capacity >= 5500:
         score += 26
     elif capacity >= 5000:
@@ -513,7 +534,7 @@ def _score_battery(specs):
     elif capacity >= 3500:
         score += 5
 
-    # Wired charging — 94% coverage, strong differentiator
+    # Wired charging — 94% coverage (max 28)
     wired = _to_float((bat.get("wired_charging") or {}).get("max_power_w")) or 0
     if wired >= 120:
         score += 28
@@ -530,9 +551,9 @@ def _score_battery(specs):
     elif wired >= 18:
         score += 4
 
-    # Active use — 46% coverage, reduced weight
+    # Active use — neutral mid-range fallback when unmeasured (max 14)
     use_min = _to_float(bat.get("active_use_score_minutes"))
-    if use_min:
+    if use_min is not None:
         hours = use_min / 60
         if hours >= 18:
             score += 14
@@ -544,22 +565,18 @@ def _score_battery(specs):
             score += 6
         elif hours >= 9:
             score += 3
+    else:
+        score += 7
 
-    # Wireless charging
+    # Wireless charging (max 8 instead of 12 so perks don't beat +2,000 mAh cells)
     wireless_obj = bat.get("wireless_charging") or {}
     wireless = _to_float(wireless_obj.get("max_power_w")) or 0
     if wireless > 0 and not is_region_dependent(str(wireless_obj), str(bat)):
-        score += 12 if wireless >= 20 else 7
+        score += 8 if wireless >= 20 else 5
 
-    wireless = _to_float((bat.get("wireless_charging") or {}).get("max_power_w")) or 0
-    if wireless >= 20:
-        score += 12
-    elif wireless > 0:
-        score += 7
-
-    # Reverse wireless
+    # Reverse wireless (max 2)
     if (bat.get("reverse_charging") or {}).get("wireless_supported"):
-        score += 4
+        score += 2
 
     return clamp_score(score)
 
@@ -569,7 +586,7 @@ def _score_build(specs):
     phys = specs.get("physical", {}) or {}
     score = 0
 
-    # 1. Weight (max 30)
+    # 1. Weight — neutral fallback when missing (max 30)
     weight = _to_float(phys.get("weight_g"))
     if weight is not None:
         if weight <= 170: score += 30
@@ -577,21 +594,24 @@ def _score_build(specs):
         elif weight <= 200: score += 18
         elif weight <= 220: score += 10
         elif weight <= 240: score += 4
+    else:
+        score += 15
 
     # 2. IP Rating (max 35)
     ip_raw = ((phys.get("water_resistance") or {}).get("rating")) or ""
     ip = str(ip_raw).upper()
     ip_pts = 0
-    if ip.startswith("IP68") or ip.startswith("IP69"): score += 35
-    elif ip.startswith("IP67"): score += 28
-    elif ip.startswith("IP66"): score += 22
-    elif ip.startswith("IP65"): score += 16
-    elif ip.startswith("IP54") or ip.startswith("IP53"): score += 10
-    elif ip.startswith("IP52") or ip.startswith("IPX"): score += 5
+    if ip.startswith("IP68") or ip.startswith("IP69"): ip_pts = 35
+    elif ip.startswith("IP67"): ip_pts = 28
+    elif ip.startswith("IP66"): ip_pts = 22
+    elif ip.startswith("IP65"): ip_pts = 16
+    elif ip.startswith("IP54") or ip.startswith("IP53"): ip_pts = 10
+    elif ip.startswith("IP52") or ip.startswith("IPX"): ip_pts = 5
 
     if is_region_dependent(ip_raw, str(phys)):
         ip_pts = ip_pts // 2
     score += ip_pts
+
 
     # 3. Chassis Materials (max 22)
     mats = phys.get("materials", {}) or {}
@@ -656,7 +676,7 @@ def compute_phone_scores_v2(specs):
 
 # Per-intent weights over the six sub-scores. Each row sums to ~1.0.
 INTENT_WEIGHTS = {
-    "performance_gaming": {"performance": 0.45, "gaming": 0.30, "display": 0.10, "battery": 0.10, "build": 0.05, "software": 0.00, "camera": 0.00},
+    "performance_gaming": {"performance": 0.40, "gaming": 0.30, "display": 0.10, "battery": 0.15, "build": 0.05, "software": 0.00, "camera": 0.00},
     "camera_creation":    {"performance": 0.08, "gaming": 0.00, "camera": 0.65, "display": 0.12, "battery": 0.05, "build": 0.05, "software": 0.05},
     "battery_endurance":  {"performance": 0.05, "gaming": 0.00, "camera": 0.00, "display": 0.10, "battery": 0.75, "build": 0.05, "software": 0.05},
     "everyday_value":     {"performance": 0.18, "gaming": 0.02, "camera": 0.20,"display": 0.20, "battery": 0.15, "build": 0.10, "software": 0.15},
@@ -670,7 +690,7 @@ def score_phone_v2(specs, intent):
     weights = INTENT_WEIGHTS.get(intent) or INTENT_WEIGHTS["everyday_value"]
     total = 0.0
     for key, w in weights.items():
-        total += scores.get(key, 0) * w
+        total += (scores.get(key) or 0) * w
     return round(total, 1), scores
 
 
@@ -692,20 +712,33 @@ def score_and_rank(phones, intent, top_n=20, price_max=None):
         specs = p.get("specs") or {}
         total, subs = score_phone_v2(specs, intent)
 
-        # 1. Proportional price-efficiency boost for everyday_value (works across all budget tiers)
+        # 1. Proportional price-efficiency boost for everyday_value
         if intent == "everyday_value" and budget_ceiling > 0:
             price = _to_float(p.get("price_min_inr")) or budget_ceiling
             headroom = max(0.0, min(1.0, (budget_ceiling - price) / budget_ceiling))
-            total = round(min(100.0, total * (1.0 + headroom * 0.10)), 1)
+            total = round(min(100.0, total * (1.0 + headroom * 0.18)), 1)
 
-        # 2. Screen-size adjustment for media_productivity
+        # 2a. Screen-size adjustment for media_productivity
         if intent == "media_productivity":
-            disp = (specs.get("displays") or [{}])[0]
+            disp = _get_primary_display(specs)
             inches = _to_float(disp.get("size_inches")) or 0
-            if inches >= 6.7:
+            if inches >= 7.5:
+                total = round(min(100.0, total + 6.0), 1)
+            elif inches >= 6.7:
                 total = round(min(100.0, total + 3.0), 1)
             elif 0 < inches < 6.45:
                 total = round(max(0.0, total - 4.0), 1)
+
+
+        # 2b. Gaming ergonomics & endurance adjustment for performance_gaming
+        if intent == "performance_gaming":
+            disp = _get_primary_display(specs)
+            inches = _to_float(disp.get("size_inches")) or 0
+            capacity = _to_float((specs.get("battery") or {}).get("capacity_mah")) or 0
+            if inches >= 6.55 and capacity >= 6000:
+                total = round(min(100.0, total + 2.5), 1)
+            elif (0 < inches < 6.4) or (0 < capacity < 4500):
+                total = round(max(0.0, total - 3.5), 1)
 
         # 3. Slight penalty for over-budget stretch candidates
         if p.get("is_stretch"):
