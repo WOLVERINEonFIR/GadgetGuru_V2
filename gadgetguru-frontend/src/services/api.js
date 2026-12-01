@@ -7,7 +7,6 @@ import {
   normalizePhoneGadget,
   normalizeUnknownGadget,
   parsePhonesResponse,
-  watchlistOffers,
 } from "../lib/gadgetData";
 
 function buildUrl(path) {
@@ -78,25 +77,6 @@ function normalizeFilters(filters = {}) {
   };
 }
 
-function hasDefaultSelection(filters = {}) {
-  const normalized = normalizeFilters(filters);
-  const hasAllCategories =
-    normalized.categories.length === 2 &&
-    normalized.categories.includes("Phones") &&
-    normalized.categories.includes("Laptops");
-
-  return (
-    hasAllCategories &&
-    normalized.brands.length === 0 &&
-    normalized.minPrice === 0 &&
-    normalized.maxPrice === 200000 &&
-    normalized.priority === "balanced" &&
-    normalized.minRam === 0 &&
-    normalized.minStorage === 0 &&
-    !normalized.query
-  );
-}
-
 function toBackendParams(filters = {}) {
   const normalized = normalizeFilters(filters);
   const params = {};
@@ -114,51 +94,6 @@ function toBackendParams(filters = {}) {
     params.device_type = normalized.categories[0] === "Phones" ? "phone" : "laptop";
   }
   return params;
-}
-
-function filterByQuery(gadgets, query) {
-  if (!query) return gadgets;
-  const normalizedQuery = query.toLowerCase();
-  return gadgets.filter(
-    (gadget) =>
-      gadget.name.toLowerCase().includes(normalizedQuery) ||
-      gadget.brand.toLowerCase().includes(normalizedQuery) ||
-      gadget.chipset.toLowerCase().includes(normalizedQuery)
-  );
-}
-
-function sortRecommendationResults(gadgets, sortBy) {
-  const sorted = [...gadgets];
-  switch (sortBy) {
-    case "price-asc":
-      sorted.sort((left, right) => left.price - right.price);
-      break;
-    case "price-desc":
-      sorted.sort((left, right) => right.price - left.price);
-      break;
-    case "ratings":
-      sorted.sort((left, right) => right.rating - left.rating);
-      break;
-    default:
-      break;
-  }
-  return sorted;
-}
-
-function filterRankedRecommendations(gadgets, filters = {}) {
-  const categories = filters.categories?.length ? filters.categories : ["Phones", "Laptops"];
-  const brands = filters.brands?.length ? filters.brands : [];
-  const minPrice = Number(filters.minPrice ?? 0);
-  const maxPrice = Number(filters.maxPrice ?? Number.MAX_SAFE_INTEGER);
-
-  const filtered = gadgets.filter((gadget) => {
-    const matchesCategory = categories.includes(gadget.category);
-    const matchesBrand = brands.length ? brands.includes(gadget.brand) : true;
-    const matchesPrice = gadget.price >= minPrice && gadget.price <= maxPrice;
-    return matchesCategory && matchesBrand && matchesPrice;
-  });
-
-  return sortRecommendationResults(filterByQuery(filtered, filters.query), filters.sortBy);
 }
 
 async function loadPhones(filters = {}) {
@@ -203,9 +138,14 @@ export async function getGadgetById(id) {
     }),
   });
 
-  console.log("API RAW RESPONSE:", res);
+  const device = res?.devices?.[0];
+  if (!device) {
+    const error = new Error("Detailed phone information is unavailable for this device.");
+    error.code = "DETAIL_UNAVAILABLE";
+    throw error;
+  }
 
-  return res?.devices?.[0] || null;
+  return enrichGadget(normalizePhoneGadget(device, 0));
 }
 
 export async function getRecommendations(filters = {}) {
@@ -235,8 +175,4 @@ export async function searchGadgets(query) {
   });
   const list = Array.isArray(body?.results) ? body.results : Array.isArray(body) ? body : [];
   return list.map((item, index) => normalizeUnknownGadget(item, index)).filter(Boolean);
-}
-
-export async function getOffers() {
-  return watchlistOffers;
 }

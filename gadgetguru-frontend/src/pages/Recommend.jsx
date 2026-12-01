@@ -37,8 +37,6 @@ function Recommend() {
   const [viewMode, setViewMode] = useState("grid");
   const [visibleCount, setVisibleCount] = useState(10);
   const [allPage, setAllPage] = useState(1);
-  const [submittedFilters, setSubmittedFilters] = useState(null);
-
   const [filtered, setFiltered] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");

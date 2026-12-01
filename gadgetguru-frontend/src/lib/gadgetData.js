@@ -1,13 +1,6 @@
 import { fetchPhones } from "./phoneApi";
 import { normalizePhoneList } from "./phoneSchema";
 
-const defaultOffers = [
-  { title: "Exchange Bonus", description: "Up to Rs.6,000 extra for eligible trade-ins.", status: "Hot" },
-  { title: "Bank Cashback", description: "10% instant discount on selected cards.", status: "Live" },
-  { title: "No-Cost EMI", description: "Flexible EMI options from 3 to 12 months.", status: "EMI" },
-  { title: "Launch Benefit", description: "Early access bundles and welcome perks.", status: "New" },
-];
-
 function toNumber(value, fallback = 0) {
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : fallback;
@@ -40,13 +33,6 @@ export function getGadgetPriceUrl(gadget) {
   return getRetailerUrls(gadget).amazonIndia;
 }
 
-function formatCompactNumber(value) {
-  if (value >= 1000) {
-    return `${(value / 1000).toFixed(value % 1000 === 0 ? 0 : 1)}k`;
-  }
-  return `${value}`;
-}
-
 export function formatPrice(value) {
   const amount = toNumber(value, 0);
   if (!amount) return "Price on request";
@@ -57,39 +43,11 @@ export function formatPrice(value) {
   }).format(amount);
 }
 
-function inferReviewCount(score, index) {
-  return 120 + Math.round(score * 8) + index * 11;
-}
-
-function inferRating(score) {
-  const rating = 3.8 + score / 100;
-  return Math.min(4.9, Math.round(rating * 10) / 10);
-}
-
-function computeRank(score) {
-  if (score >= 88) return { label: "Gold Value", tone: "bg-amber-100 text-amber-700 ring-amber-200" };
-  if (score >= 78) return { label: "Silver Pick", tone: "bg-slate-100 text-slate-700 ring-slate-200" };
-  return { label: "Blue Smart", tone: "bg-blue-100 text-blue-700 ring-blue-200" };
-}
-
 export function normalizePhoneGadget(rawPhone, index) {
   const phone = normalizePhoneList([rawPhone])[0];
   const selectedVariant = phone?.selectedVariant ?? phone?.selected_variant ?? phone?.validVariants?.[0] ?? null;
   const price = toNumber(selectedVariant?.price_inr ?? phone?.price_inr, 0);
   const retailerUrls = getRetailerUrls(phone);
-  const originalPrice = Math.round(price * 1.12);
-  const trustScore = Math.round(
-    toNumber(phone?.finalScore, 0) ||
-      toNumber(phone?.score, 0) ||
-      Math.min(
-        98,
-        48 +
-          toNumber(phone?.battery_mah, 0) / 180 +
-          toNumber(phone?.ram_gb, 0) * 2 +
-          toNumber(phone?.refresh_rate_hz, 60) / 8
-      )
-  );
-  const rank = computeRank(trustScore);
 
   return {
     ...phone,
@@ -99,12 +57,6 @@ export function normalizePhoneGadget(rawPhone, index) {
     name: phone.name,
     image: phone.image_url || phone.image || "",
     price,
-    originalPrice,
-    discountPercent: Math.max(5, Math.round(((originalPrice - price) / Math.max(originalPrice, 1)) * 100)),
-    rating: inferRating(trustScore),
-    reviewCount: inferReviewCount(trustScore, index),
-    trustScore,
-    valueRank: rank,
     ram: toNumber(selectedVariant?.ram_gb ?? phone.ram_gb, 0),
     storage: toNumber(selectedVariant?.storage_gb ?? phone.storage_gb, 0),
     battery: toNumber(phone?.battery_mah, 0),
@@ -117,7 +69,6 @@ export function normalizePhoneGadget(rawPhone, index) {
     camera: toNumber(phone.rear_camera_main_mp ?? phone.rear_camera_mp, 0),
     retailer_urls: phone?.retailer_urls ?? phone?.retailerUrls ?? {},
     retailerUrls,
-    offers: defaultOffers,
     variants:
       phone.validVariants?.length > 0
         ? phone.validVariants.map((variant, variantIndex) => ({
@@ -142,18 +93,6 @@ export function parsePhonesResponse(response) {
   if (Array.isArray(response?.phones)) return response.phones;
   if (Array.isArray(response?.results)) return response.results;
   return [];
-}
-
-function looksLikePhone(payload) {
-  return Boolean(
-    payload?.device_type === "phone" ||
-      payload?.battery?.capacity_mah ||
-      payload?.battery_mah ||
-      payload?.rear_camera_mp ||
-      payload?.rear_camera_main_mp ||
-      payload?.smartphone_brand ||
-      payload?.has_5g
-  );
 }
 
 export function normalizeUnknownGadget(payload, index = 0) {
@@ -247,9 +186,6 @@ export function applyCatalogFilters(gadgets, filters) {
     case "price-desc":
       sorted.sort((left, right) => right.price - left.price);
       break;
-    case "ratings":
-      sorted.sort((left, right) => right.rating - left.rating);
-      break;
     default:
       sorted.sort((left, right) => left.price - right.price);
       break;
@@ -271,5 +207,3 @@ export const compareSpecs = [
   { key: "battery", label: "Battery", format: (value) => `${value} mAh`, better: "high" },
   { key: "refreshRate", label: "Refresh rate", format: (value) => `${value} Hz`, better: "high" },
 ];
-
-export const watchlistOffers = defaultOffers;

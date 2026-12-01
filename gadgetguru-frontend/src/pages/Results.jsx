@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight, LayoutGrid, List } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useLocation, useSearchParams } from "react-router-dom";
 import ProductCard from "../components/ProductCard";
 import ProductCardSkeleton from "../components/ProductCardSkeleton";
@@ -15,7 +15,7 @@ function Results() {
   const [searchParams] = useSearchParams();
   const [viewMode, setViewMode] = useState("grid");
   const [visibleCount, setVisibleCount] = useState(10);
-  const [allPage, setAllPage] = useState(1);
+  const [pagination, setPagination] = useState({ key: "", page: 1 });
   const queryBrands = searchParams.getAll("brand");
 
   const filters = useMemo(
@@ -41,19 +41,21 @@ function Results() {
   const debouncedFilters = useDebouncedValue(filters, 300);
   const { data: filtered = [], loading, error, retry } = useRecommendations(debouncedFilters);
   const allPageCount = visibleCount === "all" ? Math.max(1, Math.ceil(filtered.length / allPageSize)) : 1;
+  const paginationKey = `${JSON.stringify(debouncedFilters)}:${visibleCount}`;
+  const allPage = Math.min(
+    pagination.key === paginationKey ? pagination.page : 1,
+    allPageCount
+  );
+  const setAllPage = (updatePage) => {
+    const currentPage = pagination.key === paginationKey ? pagination.page : 1;
+    const nextPage = typeof updatePage === "function" ? updatePage(currentPage) : updatePage;
+    setPagination({ key: paginationKey, page: nextPage });
+  };
   const visibleResults = useMemo(() => {
     if (visibleCount !== "all") return filtered.slice(0, visibleCount);
     const start = (allPage - 1) * allPageSize;
     return filtered.slice(start, start + allPageSize);
   }, [allPage, filtered, visibleCount]);
-
-  useEffect(() => {
-    setAllPage(1);
-  }, [debouncedFilters, visibleCount]);
-
-  useEffect(() => {
-    setAllPage((current) => Math.min(current, allPageCount));
-  }, [allPageCount]);
 
   return (
     <div className="mx-auto max-w-[1600px] rounded-[2rem] border border-slate-200 bg-white px-8 py-8 shadow-sm">

@@ -1,3 +1,4 @@
+/* eslint-disable react-refresh/only-export-components -- This module intentionally exports its context and consumer hook alongside the provider. */
 import { createContext, useCallback, useContext, useState } from 'react';
 import { getGadgetId } from '../components/GadgetCard/gadgetUtils';
 

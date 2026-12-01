@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from "react";
 import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 import { Box, IconButton, Modal, Stack, Typography } from "@mui/material";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion as Motion } from "framer-motion";
 import { useCompare } from "../../context/CompareContext";
 import { compareDevices } from "../../lib/phoneApi";
 import DeviceHeaderCard from "./DeviceHeaderCard";
@@ -145,7 +145,7 @@ function CompareModal() {
             </Stack>
           ) : (
             <AnimatePresence>
-              <motion.div
+              <Motion.div
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
@@ -221,7 +221,7 @@ function CompareModal() {
                     ))}
                   </Box>
                 </Box>
-              </motion.div>
+              </Motion.div>
             </AnimatePresence>
           )}
         </Box>

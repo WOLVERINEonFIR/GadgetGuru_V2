@@ -36,9 +36,18 @@ def recommendation_rate_limit_handler(request: Request, exc: RateLimitExceeded):
     )
 
 
+FRONTEND_ORIGINS = [
+    origin.strip()
+    for origin in os.getenv(
+        "FRONTEND_ORIGINS",
+        "http://localhost:5173,http://localhost:3000"
+    ).split(",")
+    if origin.strip()
+]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://localhost:3000"],
+    allow_origins=FRONTEND_ORIGINS,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -194,9 +203,31 @@ def _deterministic_picks(phones: list[dict]) -> list[dict]:
 def health():
     return {"ok": True}
 
+@app.get("/ready")
+def readiness():
+    try:
+        with psycopg.connect(
+            DATABASE_URL,
+            sslmode="require",
+            connect_timeout=5,
+            options="-c statement_timeout=5000"
+        ) as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT 1")
+                cur.fetchone()
+
+        return {"ok": True, "database": "connected"}
+
+    except Exception:
+        LOGGER.exception("Database readiness check failed")
+        raise HTTPException(
+            status_code=503,
+            detail="Database unavailable"
+        )
+
 @app.get("/brands")
 def get_brands():
-    with psycopg.connect(DATABASE_URL, sslmode="require") as conn:
+    with psycopg.connect(DATABASE_URL, sslmode="require", connect_timeout=10, options="-c statement_timeout=15000") as conn:
         with conn.cursor() as cur:
             cur.execute("""
                 SELECT brand, COUNT(*) AS phone_count
@@ -221,7 +252,7 @@ def get_phones(
     max_price: Optional[float] = None,
     limit: int = 2000,
 ):
-    with psycopg.connect(DATABASE_URL, sslmode="require") as conn:
+    with psycopg.connect(DATABASE_URL, sslmode="require", connect_timeout=10, options="-c statement_timeout=15000") as conn:
         with conn.cursor(row_factory=psycopg.rows.dict_row) as cur:
             cur.execute("""
                 SELECT id, brand, model_name, price_min_inr, specs
@@ -241,7 +272,7 @@ def get_phones(
 @app.post("/compare-devices")
 def compare_devices(req: CompareDevicesRequest):
     devices = []
-    with psycopg.connect(DATABASE_URL, sslmode="require") as conn:
+    with psycopg.connect(DATABASE_URL, sslmode="require", connect_timeout=10, options="-c statement_timeout=15000") as conn:
         with conn.cursor(row_factory=psycopg.rows.dict_row) as cur:
             for device_id in req.device_ids:
                 identifier = str(device_id)
@@ -265,7 +296,7 @@ def recommend(request: Request, req: RecommendRequest):
     if req.price_min > req.price_max:
         raise HTTPException(400, "price_min > price_max")
 
-    with psycopg.connect(DATABASE_URL, sslmode="require") as conn:
+    with psycopg.connect(DATABASE_URL, sslmode="require", connect_timeout=10, options="-c statement_timeout=15000") as conn:
         candidates = shortlist(
             conn, req.intent, req.price_min, req.price_max,
             limit=200, allow_stretch=req.allow_stretch,

@@ -11,12 +11,12 @@ const phonePreferences = [
   { value: "design_durability", label: "Design & Durability" },
 ];
 
-function getPreferenceOptions(category) {
-  return category === "Laptops" ? laptopPreferences : phonePreferences;
+function getPreferenceOptions() {
+  return phonePreferences;
 }
 
-function getDefaultPriority(category) {
-  return category === "Laptops" ? "" : "everyday_value";
+function getDefaultPriority() {
+  return "everyday_value";
 }
 
 function Section({ title, open, onToggle, children }) {
@@ -31,7 +31,7 @@ function Section({ title, open, onToggle, children }) {
   );
 }
 
-function FiltersSidebar({ filters, setFilters, categoryCounts, brandCounts }) {
+function FiltersSidebar({ filters, setFilters, brandCounts }) {
   const [brandQuery, setBrandQuery] = useState("");
   const [showAllBrands, setShowAllBrands] = useState(false);
   const [sections, setSections] = useState({
@@ -43,7 +43,6 @@ function FiltersSidebar({ filters, setFilters, categoryCounts, brandCounts }) {
     notes: true,
   });
 
-  const selectedCategory = "Phones";
   const brands = useMemo(() => Object.keys(brandCounts).sort(), [brandCounts]);
   const totalBrandMatches = useMemo(
     () => Object.values(brandCounts).reduce((sum, count) => sum + Number(count || 0), 0),
@@ -51,9 +50,8 @@ function FiltersSidebar({ filters, setFilters, categoryCounts, brandCounts }) {
   );
   const visibleBrands = brands.filter((brand) => brand.toLowerCase().includes(brandQuery.toLowerCase()));
   const shownBrands = showAllBrands ? visibleBrands : visibleBrands.slice(0, 6);
-  const activeCategory = selectedCategory || "Phones";
-  const preferenceOptions = getPreferenceOptions(activeCategory);
-  const resetPriority = getDefaultPriority(activeCategory);
+  const preferenceOptions = getPreferenceOptions();
+  const resetPriority = getDefaultPriority();
   const hasPriorityFilter = Boolean(filters.priority) && filters.priority !== resetPriority;
   const activeFilterCount =
     filters.brands.length +
@@ -78,23 +76,6 @@ function FiltersSidebar({ filters, setFilters, categoryCounts, brandCounts }) {
         ]
       : []),
   ];
-
-  const toggleCategory = (category) => {
-    setFilters((current) => {
-      const nextPriority = getPreferenceOptions(category).includes(current.priority)
-        ? current.priority
-        : getDefaultPriority(category);
-
-      return {
-        ...current,
-        categories: [category],
-        brands: [],
-        priority: nextPriority,
-      };
-    });
-    setBrandQuery("");
-    setShowAllBrands(false);
-  };
 
   const toggleBrand = (brand) => {
     setFilters((current) => ({
@@ -125,12 +106,12 @@ function FiltersSidebar({ filters, setFilters, categoryCounts, brandCounts }) {
           type="button"
           onClick={() =>
             setFilters({
-              categories: defaultCategories,
+              categories: ["Phones"],
               brands: [],
               minPrice: 0,
               maxPrice: 200000,
               sortBy: "value",
-              priority: getDefaultPriority("Phones"),
+              priority: getDefaultPriority(),
             })
           }
           className="text-sm font-semibold text-blue-600 transition hover:text-blue-700"
@@ -243,7 +224,7 @@ function FiltersSidebar({ filters, setFilters, categoryCounts, brandCounts }) {
             className="w-full resize-none rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none transition focus:border-blue-500"
           />
           <p className="mt-2 text-xs text-slate-500">
-            Optional. Describe what matters most — the AI will use it to rank phones.
+            Optional. When AI ranking is available, your notes are included with the shortlisted phone specifications.
           </p>
         </Section>
 
@@ -329,7 +310,6 @@ function FiltersSidebar({ filters, setFilters, categoryCounts, brandCounts }) {
             <option value="value">Best Value</option>
             <option value="price-asc">Price: Low to High</option>
             <option value="price-desc">Price: High to Low</option>
-            <option value="ratings">Ratings</option>
           </select>
         </Section>
       </div>

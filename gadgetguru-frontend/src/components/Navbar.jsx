@@ -31,7 +31,7 @@ function Navbar() {
             <PhoneIphoneRoundedIcon sx={{ fontSize: 20 }} />
           </div>
           <div className="text-xl font-extrabold tracking-tight text-slate-900">
-            Gadget<span className="text-blue-600">IQ</span>
+            Gadget<span className="text-blue-600">Guru</span>
           </div>
         </NavLink>
 

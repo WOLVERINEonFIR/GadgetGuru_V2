@@ -1,15 +1,8 @@
 import { useCallback, useState } from "react";
 import { Snackbar, Alert } from "@mui/material";
-import { CompareContext, MAX_COMPARE_DEVICES } from "../context/CompareContext";
 
 function CompareToast() {
   const [open, setOpen] = useState(false);
-  const [message, setMessage] = useState("");
-
-  const showToast = useCallback((msg) => {
-    setMessage(msg);
-    setOpen(true);
-  }, []);
 
   const handleClose = useCallback((_, reason) => {
     if (reason === "clickaway") return;
@@ -24,7 +17,7 @@ function CompareToast() {
       anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
     >
       <Alert onClose={handleClose} severity="warning" sx={{ width: "100%" }}>
-        {message}
+        Comparison updated.
       </Alert>
     </Snackbar>
   );

@@ -17,10 +17,7 @@ TRANSIENT_COOLDOWN_SECONDS = int(os.getenv("GEMINI_TRANSIENT_COOLDOWN_SECONDS", 
 CONFIGURATION_COOLDOWN_SECONDS = int(os.getenv("GEMINI_CONFIGURATION_COOLDOWN_SECONDS", "3600"))
 
 _api_key = os.getenv("GEMINI_API_KEY")
-if not _api_key:
-    raise SystemExit("GEMINI_API_KEY not set — add it to .env in the project root")
-
-client = genai.Client(api_key=_api_key)
+client = genai.Client(api_key=_api_key) if _api_key else None
 MODEL = "gemini-3.5-flash-lite"
 
 INTENT_DEFINITIONS = {
@@ -161,6 +158,9 @@ def _build_user_message(shortlist_rows: list[dict], intent: str, user_text: str)
 
 
 def rank(shortlist_rows: list[dict], intent: str, user_text: str) -> dict:
+    if client is None:
+        raise GeminiUnavailableError("not_configured")
+
     active_status = _gemini_circuit.active_status()
     if active_status:
         raise GeminiUnavailableError(active_status)
