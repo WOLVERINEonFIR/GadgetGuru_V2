@@ -1,6 +1,5 @@
-import { BatteryCharging, Bookmark, ExternalLink, Gauge, HardDrive, MemoryStick, Star } from "lucide-react";
-import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { BatteryCharging, Bookmark, ExternalLink, HardDrive, MemoryStick } from "lucide-react";
+import { createElement, useState } from "react";
 import { useGadgetUI } from "../context/GadgetContext";
 import { formatPrice, getRetailerUrls } from "../lib/gadgetData";
 
@@ -47,10 +46,10 @@ function ProductImage({ src, alt, compact = false, category }) {
   );
 }
 
-function SpecsLine({ icon: Icon, value, label }) {
+function SpecsLine({ icon: _Icon, value, label }) {
   return (
     <div className="flex items-center gap-2 rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-600">
-      <Icon className="h-4 w-4 text-blue-600" />
+      {createElement(_Icon, { className: "h-4 w-4 text-blue-600" })}
       <span className="font-semibold text-slate-900">{value}</span>
       <span className="text-slate-500">{label}</span>
     </div>
@@ -58,12 +57,8 @@ function SpecsLine({ icon: Icon, value, label }) {
 }
 
 function ProductCard({ gadget, layout = "grid" }) {
-  const navigate = useNavigate();
   const {
-    addToCompare,
     addToWatchlist,
-    compareList,
-    isInCompare,
     isInWatchlist,
     openDrawer,
     removeFromWatchlist,
@@ -117,9 +112,6 @@ function ProductCard({ gadget, layout = "grid" }) {
               </div>
             ) : null}
           </div>
-          <div className={`rounded-full px-3 py-1 text-xs font-semibold ring-1 ${gadget.valueRank.tone}`}>
-            {gadget.valueRank.label}
-          </div>
         </div>
 
         <div className="text-lg font-semibold leading-7 text-slate-900">{gadget.name}</div>
@@ -141,7 +133,7 @@ function ProductCard({ gadget, layout = "grid" }) {
           gadget.aiScore != null) && (
           <div className="mt-3 grid grid-cols-3 gap-2">
             <div className="rounded-lg bg-slate-50 p-3">
-              <p className="text-xs text-slate-500">AI Rank</p>
+              <p className="text-xs text-slate-500">Recommendation rank</p>
               <p className="text-lg font-semibold text-slate-900">
                 {gadget.rank != null ? `#${gadget.rank}` : "--"}
               </p>
@@ -163,10 +155,9 @@ function ProductCard({ gadget, layout = "grid" }) {
           </div>
         )}
 
-        <div className="mt-4 grid grid-cols-3 gap-2">
+        <div className="mt-4 grid grid-cols-2 gap-2">
           <SpecsLine icon={BatteryCharging} value={gadget.battery || "--"} label={gadget.category === "Phones" ? "mAh" : "Wh"} />
           <SpecsLine icon={MemoryStick} value={`${gadget.ram}GB`} label="RAM" />
-          <SpecsLine icon={Gauge} value={`${gadget.trustScore}%`} label="Trust" />
         </div>
 
         {listLayout ? (

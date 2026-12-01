@@ -1,5 +1,5 @@
 import { Box, Chip, Stack, Typography } from "@mui/material";
-import { getGadgetBrand, getGadgetId, getGadgetName, formatPrice } from "../GadgetCard/gadgetUtils";
+import { getGadgetBrand, getGadgetName, formatPrice } from "../GadgetCard/gadgetUtils";
 
 function getCheapestPrice(device) {
   if (!device) return null;
@@ -17,7 +17,6 @@ function getCheapestPrice(device) {
 }
 
 function DeviceHeaderCard({ device, rank }) {
-  const id = getGadgetId(device);
   const name = getGadgetName(device);
   const brand = getGadgetBrand(device);
   const image = device.image_url ?? device.image ?? "";

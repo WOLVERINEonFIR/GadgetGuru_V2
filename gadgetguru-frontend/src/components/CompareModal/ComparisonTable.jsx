@@ -110,8 +110,6 @@ function ComparisonTable({ section, devices, getHighlightForDevice }) {
       </Box>
 
       {specs.map((spec, specIndex) => {
-        const specKey = spec.label.toLowerCase().replace(/\s+/g, "_");
-        
         return (
           <Box key={spec.label}>
             <Box sx={{ 
@@ -128,7 +126,7 @@ function ComparisonTable({ section, devices, getHighlightForDevice }) {
               </Typography>
             </Box>
 
-            {devices.map((device, deviceIndex) => {
+            {devices.map((device) => {
               const deviceId = device._id ?? device.id ?? device.model_name ?? device.model ?? device.name;
               const highlights = highlightMap[deviceId] ?? {};
               const isHighlighted = highlights[section.key] === true;

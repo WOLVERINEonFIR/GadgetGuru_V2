@@ -1,3 +1,4 @@
+/* eslint-disable react-refresh/only-export-components -- This module intentionally exports its consumer hook alongside the provider. */
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 
 const GadgetContext = createContext(null);
@@ -28,6 +29,7 @@ export function GadgetProvider({ children }) {
     readStorageWithLegacy(`${CURRENT_STORAGE_PREFIX}-compare`, `${LEGACY_STORAGE_PREFIX}-compare`, [])
   );
   const [activeDrawerGadget, setActiveDrawerGadget] = useState(null);
+  const [detailSession, setDetailSession] = useState(0);
   const [classicMode, setClassicMode] = useState(() =>
     readStorageWithLegacy(`${CURRENT_STORAGE_PREFIX}-classic`, `${LEGACY_STORAGE_PREFIX}-classic`, false)
   );
@@ -57,6 +59,7 @@ export function GadgetProvider({ children }) {
       watchlist,
       compareList,
       activeDrawerGadget,
+      detailSession,
       classicMode,
       darkMode,
       addToWatchlist: (gadget) =>
@@ -74,14 +77,17 @@ export function GadgetProvider({ children }) {
       removeFromCompare: (id) =>
         setCompareList((current) => current.filter((item) => item.id !== id)),
       clearCompare: () => setCompareList([]),
-      openDrawer: (gadget) => setActiveDrawerGadget(gadget),
+      openDrawer: (gadget) => {
+        setDetailSession((current) => current + 1);
+        setActiveDrawerGadget(gadget);
+      },
       closeDrawer: () => setActiveDrawerGadget(null),
       toggleClassicMode: () => setClassicMode((current) => !current),
       toggleDarkMode: () => setDarkMode((current) => !current),
       isInWatchlist: (id) => watchlist.some((item) => item.id === id),
       isInCompare: (id) => compareList.some((item) => item.id === id),
     }),
-    [activeDrawerGadget, classicMode, compareList, darkMode, watchlist]
+    [activeDrawerGadget, classicMode, compareList, darkMode, detailSession, watchlist]
   );
 
   return <GadgetContext.Provider value={value}>{children}</GadgetContext.Provider>;

@@ -1,23 +1,56 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { getGadgetById } from "../services/api";
 
-export function useGadget(id) {
-  const [data, setData] = useState(null);
-
+export function useGadget(id, session) {
+  const [resource, setResource] = useState({
+    id: null,
+    session: 0,
+    retryKey: 0,
+    data: null,
+    error: "",
+    loading: false,
+  });
+  const [retryKey, setRetryKey] = useState(0);
+  const requestSequence = useRef(0);
   useEffect(() => {
-    if (!id) return;
+    const requestId = ++requestSequence.current;
+    let cancelled = false;
 
-    console.log("🔥 FETCHING DEVICE:", id);
+    if (!id) {
+      return () => {
+        cancelled = true;
+      };
+    }
 
     getGadgetById(id)
-      .then((res) => {
-        console.log("✅ DEVICE DATA:", res);
-        setData(res);
+      .then((data) => {
+        if (cancelled || requestId !== requestSequence.current) return;
+        setResource({ id, session, retryKey, data, error: "", loading: false });
       })
       .catch((err) => {
-        console.error("❌ FETCH ERROR:", err);
+        if (cancelled || requestId !== requestSequence.current) return;
+        setResource({
+          id,
+          session,
+          retryKey,
+          data: null,
+          error: err?.message || "Could not load detailed phone information.",
+          loading: false,
+        });
       });
-  }, [id]);
 
-  return { data };
+    return () => {
+      cancelled = true;
+    };
+  }, [id, retryKey, session]);
+
+  const currentResource =
+    resource.id === id && resource.session === session && resource.retryKey === retryKey
+    ? resource
+    : { data: null, error: "", loading: Boolean(id) };
+
+  return {
+    ...currentResource,
+    retry: () => setRetryKey((current) => current + 1),
+  };
 }

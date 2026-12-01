@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 const resourceCache = new Map();
 const inflightRequests = new Map();
@@ -16,6 +16,9 @@ function getFreshCacheEntry(cacheKey, ttlMs) {
 
 export function useAsyncResource(factory, deps = [], options = {}) {
   const { cacheKey = "", ttlMs = 0 } = options;
+  const factoryRef = useRef(factory);
+  factoryRef.current = factory;
+  const dependencyKey = JSON.stringify(deps);
   const [data, setData] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -38,7 +41,7 @@ export function useAsyncResource(factory, deps = [], options = {}) {
       try {
         const request = cacheKey && inflightRequests.has(cacheKey)
           ? inflightRequests.get(cacheKey)
-          : factory();
+          : factoryRef.current();
 
         if (cacheKey && !inflightRequests.has(cacheKey)) {
           inflightRequests.set(cacheKey, request);
@@ -63,7 +66,7 @@ export function useAsyncResource(factory, deps = [], options = {}) {
     return () => {
       active = false;
     };
-  }, [...deps, reloadKey]);
+  }, [cacheKey, dependencyKey, reloadKey, ttlMs]);
 
   return {
     data,

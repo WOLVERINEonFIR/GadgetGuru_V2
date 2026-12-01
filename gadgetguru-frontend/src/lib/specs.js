@@ -87,7 +87,6 @@ const formatCameraLenses = (lenses) => {
 
         const mp = lens.resolution_mp;
         const type = lens.type;
-        const aperture = lens.aperture;
 
         if (mp != null && type) {
           return `${mp} MP (${type})`;

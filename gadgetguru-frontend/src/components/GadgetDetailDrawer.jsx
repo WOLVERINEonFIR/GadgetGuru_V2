@@ -1,5 +1,5 @@
-import { BadgePercent, BatteryCharging, ExternalLink, Monitor, X } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { BatteryCharging, ExternalLink, Monitor, X } from "lucide-react";
+import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useGadgetUI } from "../context/GadgetContext";
 import { useGadget } from "../hooks/useGadget";
@@ -9,7 +9,7 @@ import ProductCardSkeleton from "./ProductCardSkeleton";
 import RetryErrorCard from "./RetryErrorCard";
 import SpecSection from "./SpecSection";
 
-const tabs = ["Overview", "Specs", "Variants", "Offers"];
+const tabs = ["Overview", "Specs", "Variants"];
 
 function DrawerImage({ src, alt, category }) {
   const [failed, setFailed] = useState(false);
@@ -56,13 +56,16 @@ function DrawerImage({ src, alt, category }) {
 
 function GadgetDetailDrawer() {
   const navigate = useNavigate();
-  const { activeDrawerGadget, closeDrawer, addToCompare } = useGadgetUI();
-  const [activeTab, setActiveTab] = useState("Overview");
-  const { data, loading, error, retry } = useGadget(activeDrawerGadget?.id);
-
-  useEffect(() => {
-    setActiveTab("Overview");
-  }, [activeDrawerGadget?.id]);
+  const { activeDrawerGadget, closeDrawer, addToCompare, detailSession } = useGadgetUI();
+  const [selectedTab, setSelectedTab] = useState("Overview");
+  const { data, loading, error, retry } = useGadget(activeDrawerGadget?.id, detailSession);
+  const drawerKey = activeDrawerGadget?.id ?? null;
+  const [tabOwner, setTabOwner] = useState(drawerKey);
+  const activeTab = tabOwner === drawerKey ? selectedTab : "Overview";
+  const selectTab = (tab) => {
+    setTabOwner(drawerKey);
+    setSelectedTab(tab);
+  };
 
   const open = Boolean(activeDrawerGadget);
   const gadget = useMemo(() => data || activeDrawerGadget, [activeDrawerGadget, data]);
@@ -105,13 +108,13 @@ function GadgetDetailDrawer() {
             </div>
 
             <div className="flex-1 overflow-y-auto px-6 py-6">
+              {error ? <div className="mb-5"><RetryErrorCard message={error} onRetry={retry} /></div> : null}
+
               {loading ? (
                 <div className="space-y-4">
                   <div className="aspect-video animate-pulse rounded-2xl bg-slate-200" />
                   <ProductCardSkeleton />
                 </div>
-              ) : error ? (
-                <RetryErrorCard message={error} onRetry={retry} />
               ) : gadget ? (
                 <>
                   <DrawerImage src={gadget.image} alt={gadget.name} category={gadget.category} />
@@ -119,26 +122,16 @@ function GadgetDetailDrawer() {
                   <div className="mt-5 rounded-2xl bg-slate-50 p-5">
                     <div className="flex items-center gap-3">
                       <div className="text-3xl font-extrabold text-blue-600">{formatPrice(gadget.price)}</div>
-                      <div className="pt-1 text-sm text-slate-400 line-through">
-                        {formatPrice(gadget.originalPrice)}
-                      </div>
-                      <div className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-700">
-                        {gadget.discountPercent}% off
-                      </div>
                     </div>
                     <div className="mt-4 flex flex-wrap gap-3 text-sm text-slate-600">
                       <div className="flex items-center gap-2">
                         <BatteryCharging className="h-4 w-4 text-blue-600" />
-                        {gadget.battery?.capacity_mah}
+                        {gadget.battery}
                         {gadget.category === "Phones" ? "mAh" : "Wh"} battery
                       </div>
                       <div className="flex items-center gap-2">
                         <Monitor className="h-4 w-4 text-blue-600" />
-                        {gadget.display?.size_inches}" display
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <BadgePercent className="h-4 w-4 text-blue-600" />
-                        {gadget.trustScore}% trust score
+                        {gadget.display}" display
                       </div>
                     </div>
                   </div>
@@ -148,7 +141,7 @@ function GadgetDetailDrawer() {
                       <button
                         key={tab}
                         type="button"
-                        onClick={() => setActiveTab(tab)}
+                        onClick={() => selectTab(tab)}
                         className={[
                           "rounded-full px-4 py-2 text-sm font-semibold transition",
                           activeTab === tab
@@ -166,23 +159,23 @@ function GadgetDetailDrawer() {
                       {[
                         {
                           label: "Price",
-                          value: gadget?.variants?.[0]?.price_inr,
+                          value: gadget?.variants?.[0]?.price,
                         },
                         {
                           label: "RAM",
-                          value: gadget?.variants?.[0]?.ram_gb,
+                          value: gadget?.variants?.[0]?.ram,
                         },
                         {
                           label: "Storage",
-                          value: gadget?.variants?.[0]?.storage_gb,
+                          value: gadget?.variants?.[0]?.storage,
                         },
                         {
                           label: "Battery",
-                          value: gadget?.battery?.capacity_mah,
+                          value: gadget?.battery,
                         },
                         {
                           label: "Display",
-                          value: gadget?.display?.size_inches,
+                          value: gadget?.display,
                         },
                         {
                           label: "Processor",
@@ -240,10 +233,10 @@ function GadgetDetailDrawer() {
                         <tbody>
                           {(gadget.variants || []).map((variant, idx) => (
                             <tr key={idx} className="border-t">
-                              <td className="px-4 py-3">{variant.ram_gb} GB</td>
-                              <td className="px-4 py-3">{variant.storage_gb} GB</td>
+                              <td className="px-4 py-3">{variant.ram} GB</td>
+                              <td className="px-4 py-3">{variant.storage} GB</td>
                               <td className="px-4 py-3 text-blue-600">
-                                {formatPrice(variant.price_inr)}
+                                {formatPrice(variant.price)}
                               </td>
                             </tr>
                           ))}
@@ -252,21 +245,6 @@ function GadgetDetailDrawer() {
                     </div>
                   ) : null}
 
-                  {activeTab === "Offers" ? (
-                    <div className="mt-6 space-y-3">
-                      {(gadget.offers || []).map((offer) => (
-                        <div key={offer.title} className="rounded-2xl border border-slate-200 bg-white p-4">
-                          <div className="flex items-center justify-between gap-3">
-                            <div className="font-semibold text-slate-900">{offer.title}</div>
-                            <div className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700">
-                              {offer.status}
-                            </div>
-                          </div>
-                          <div className="mt-2 text-sm text-slate-500">{offer.description}</div>
-                        </div>
-                      ))}
-                    </div>
-                  ) : null}
                 </>
               ) : null}
             </div>

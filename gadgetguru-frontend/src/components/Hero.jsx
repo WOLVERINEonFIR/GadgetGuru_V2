@@ -1,11 +1,5 @@
-import { ArrowRight, BrainCircuit, ShieldCheck, Sparkles, TimerReset } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-
-const stats = [
-  { icon: BrainCircuit, value: "250", label: "Ranked devices" },
-  { icon: TimerReset, value: "3m", label: "Avg decision time" },
-  //{ icon: ShieldCheck, value: "98%", label: "Trust score" },
-];
 
 function DeviceIllustration() {
   return (
@@ -51,7 +45,7 @@ function Hero() {
           <span className="text-blue-600">Find</span> your next gadget with clarity, speed, and confidence.
         </h1>
         <p className="mt-5 max-w-md text-base leading-7 text-slate-500">
-          Scan live phones and laptops, compare tradeoffs instantly, and move from maybe to confident in one clean flow.
+          Browse phone specifications, compare listed options, and get recommendations shaped by your budget and priorities.
         </p>
         <div className="mt-8 flex items-center gap-4">
           <button
@@ -69,23 +63,6 @@ function Hero() {
           >
             Browse All
           </button> */}
-        </div>
-
-        <div className="mt-10 flex items-center gap-4">
-          {stats.map(({ icon: Icon, value, label }) => (
-            <div
-              key={label}
-              className="classic-card flex min-w-[178px] items-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm transition hover:-translate-y-1 hover:shadow-md"
-            >
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
-                <Icon className="h-4 w-4" />
-              </div>
-              <div>
-                <div className="text-lg font-bold text-slate-900">{value}</div>
-                <div className="text-xs text-slate-500">{label}</div>
-              </div>
-            </div>
-          ))}
         </div>
       </div>
 
