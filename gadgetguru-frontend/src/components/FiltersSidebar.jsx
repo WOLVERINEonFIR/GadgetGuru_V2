@@ -110,7 +110,7 @@ function FiltersSidebar({ filters, setFilters, brandCounts }) {
               brands: [],
               minPrice: 0,
               maxPrice: 200000,
-              sortBy: "value",
+              sortBy: "recommend",
               priority: getDefaultPriority(),
             })
           }
@@ -307,6 +307,7 @@ function FiltersSidebar({ filters, setFilters, brandCounts }) {
             onChange={(event) => setFilters((current) => ({ ...current, sortBy: event.target.value }))}
             className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-blue-500"
           >
+            <option value="recommend">Recommend</option>
             <option value="value">Best Value</option>
             <option value="price-asc">Price: Low to High</option>
             <option value="price-desc">Price: High to Low</option>

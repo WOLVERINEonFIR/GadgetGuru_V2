@@ -13,13 +13,69 @@ const initialFilters = {
   brands: [],
   minPrice: 0,
   maxPrice: 200000,
-  sortBy: "value",
+  sortBy: "recommend",
   priority: "everyday_value",
   userText: "",
 };
 
 const topOptions = [5, 10, 15, 20, "all"];
 const allPageSize = 10;
+
+function finiteNumber(value) {
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+}
+
+function recommendationScore(gadget) {
+  return finiteNumber(gadget.aiScore ?? gadget.ai_score ?? gadget.specScore ?? gadget.score);
+}
+
+function recommendationPrice(gadget) {
+  return finiteNumber(
+    gadget.price ??
+      gadget.price_min_inr ??
+      gadget?.specs?.derived?.filter?.price_min_inr ??
+      gadget?.derived?.filter?.price_min_inr
+  );
+}
+
+function sortRecommendations(recommendations, sortBy) {
+  return recommendations
+    .map((gadget, index) => ({ gadget, index }))
+    .sort((left, right) => {
+      const leftScore = recommendationScore(left.gadget);
+      const rightScore = recommendationScore(right.gadget);
+      const leftPrice = recommendationPrice(left.gadget);
+      const rightPrice = recommendationPrice(right.gadget);
+
+      if (sortBy === "value") {
+        const leftValue = leftPrice && leftPrice > 0 && leftScore !== null ? leftScore / leftPrice : null;
+        const rightValue = rightPrice && rightPrice > 0 && rightScore !== null ? rightScore / rightPrice : null;
+        if (leftValue !== null && rightValue !== null && leftValue !== rightValue) return rightValue - leftValue;
+        if (leftValue !== null) return -1;
+        if (rightValue !== null) return 1;
+      }
+
+      if (sortBy === "price-asc" || sortBy === "price-desc") {
+        if (leftPrice !== null && leftPrice > 0 && rightPrice !== null && rightPrice > 0 && leftPrice !== rightPrice) {
+          return sortBy === "price-asc" ? leftPrice - rightPrice : rightPrice - leftPrice;
+        }
+        if (leftPrice !== null && leftPrice > 0) return -1;
+        if (rightPrice !== null && rightPrice > 0) return 1;
+      }
+
+      const leftRank = finiteNumber(left.gadget.rank);
+      const rightRank = finiteNumber(right.gadget.rank);
+      if (leftRank !== null && rightRank !== null && leftRank !== rightRank) return leftRank - rightRank;
+      if (leftRank !== null) return -1;
+      if (rightRank !== null) return 1;
+      if (leftScore !== null && rightScore !== null && leftScore !== rightScore) return rightScore - leftScore;
+      if (leftScore !== null) return -1;
+      if (rightScore !== null) return 1;
+      return left.index - right.index;
+    })
+    .map(({ gadget }) => gadget);
+}
 
 function Recommend() {
   const navigate = useNavigate();
@@ -82,12 +138,16 @@ function Recommend() {
       setLoading(false);
     }
   };
-  const allPageCount = visibleCount === "all" ? Math.max(1, Math.ceil(filtered.length / allPageSize)) : 1;
+  const sortedRecommendations = useMemo(
+    () => sortRecommendations(filtered, filters.sortBy),
+    [filtered, filters.sortBy]
+  );
+  const allPageCount = visibleCount === "all" ? Math.max(1, Math.ceil(sortedRecommendations.length / allPageSize)) : 1;
   const visibleResults = useMemo(() => {
-    if (visibleCount !== "all") return filtered.slice(0, visibleCount);
+    if (visibleCount !== "all") return sortedRecommendations.slice(0, visibleCount);
     const start = (allPage - 1) * allPageSize;
-    return filtered.slice(start, start + allPageSize);
-  }, [allPage, filtered, visibleCount]);
+    return sortedRecommendations.slice(start, start + allPageSize);
+  }, [allPage, sortedRecommendations, visibleCount]);
 
   useEffect(() => {
     const next = new URLSearchParams();
