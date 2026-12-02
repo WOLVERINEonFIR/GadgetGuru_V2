@@ -140,10 +140,17 @@ def _classify_provider_error(error: Exception):
 def _build_user_message(shortlist_rows: list[dict], intent: str, user_text: str) -> str:
     cards = []
     for index, row in enumerate(shortlist_rows, 1):
+        subs = row.get("scores") or {}
+        top_tags = [
+            f"{k.capitalize()} {v}/100"
+            for k, v in sorted(subs.items(), key=lambda kv: kv[1] or 0, reverse=True)[:2]
+            if (v or 0) >= 70
+        ]
         card = render_llm_card(
             row["specs"],
             intent,
             score=row.get("score"),
+            tags=top_tags,
             is_stretch=row.get("is_stretch", False),
         )
         score = row.get("score", "?")
@@ -182,5 +189,26 @@ def rank(shortlist_rows: list[dict], intent: str, user_text: str) -> dict:
         LOGGER.warning("Gemini %s failure; deterministic fallback enabled for %s seconds (%s)", category, cooldown_seconds, type(error).__name__)
         raise GeminiUnavailableError(ai_status) from error
 
+    # Enforce Rule 9 deterministically: never leave a [STRETCH] phone at Rank #1
+    # when the user provided no custom notes and an in-budget candidate exists.
+    picks = result.get("picks") or []
+    if not (user_text or "").strip() and len(picks) >= 2:
+        stretch_ids = {r["id"] for r in shortlist_rows if r.get("is_stretch")}
+        if picks[0].get("id") in stretch_ids:
+            first_in_budget = next(
+                (i for i, p in enumerate(picks) if p.get("id") not in stretch_ids),
+                None,
+            )
+            if first_in_budget is not None:
+                top_pick = picks.pop(first_in_budget)
+                picks.insert(0, top_pick)
+                for idx, p in enumerate(picks, 1):
+                    p["rank"] = idx
+                    if idx > 5:
+                        p["reason"] = None
+                if picks[0].get("ai_score", 0) <= picks[1].get("ai_score", 0):
+                    picks[0]["ai_score"] = min(100, picks[1]["ai_score"] + 1)
+
     _gemini_circuit.record_success()
     return result
+

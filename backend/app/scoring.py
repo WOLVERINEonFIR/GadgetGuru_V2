@@ -118,7 +118,9 @@ def derive_chipset_tier(chipset_name):
             return "ultimate"
         if re.search(r"9[0-3]00", text):
             return "flagship"
-        if re.search(r"8[0-5]00", text):
+        if re.search(r"8[3-5][05]0", text):
+            return "sub_flagship"
+        if re.search(r"8[0-3]00", text):
             return "upper_mid"
         if re.search(r"7[2-5]00", text):
             return "midrange"
@@ -274,6 +276,7 @@ def _score_performance(specs):
     score += {
         "ultimate": 45,
         "flagship": 40,
+        "sub_flagship": 36,
         "upper_mid": 32,
         "midrange": 25,
         "budget_mid": 18,
@@ -304,7 +307,7 @@ def _score_performance(specs):
 
         net = str((specs.get("connectivity") or {}).get("network_technology") or "")
         if net and "5g" not in net.lower():
-            score -= 6
+            score -= 10
 
     return clamp_score(score)
 
@@ -716,7 +719,12 @@ def score_and_rank(phones, intent, top_n=20, price_max=None):
         if intent == "everyday_value" and budget_ceiling > 0:
             price = _to_float(p.get("price_min_inr")) or budget_ceiling
             headroom = max(0.0, min(1.0, (budget_ceiling - price) / budget_ceiling))
-            total = round(min(100.0, total * (1.0 + headroom * 0.18)), 1)
+            total = round(min(100.0, total * (1.0 + headroom * 0.15)), 1)
+            if price > 145000:
+                total = round(max(0.0, total - 7.0), 1)
+            elif price > 110000:
+                total = round(max(0.0, total - 4.0), 1)
+
 
         # 2a. Screen-size adjustment for media_productivity
         if intent == "media_productivity":
