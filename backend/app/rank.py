@@ -186,8 +186,15 @@ def rank(shortlist_rows: list[dict], intent: str, user_text: str) -> dict:
     except Exception as error:
         ai_status, cooldown_seconds, category = _classify_provider_error(error)
         _gemini_circuit.record_failure(ai_status, cooldown_seconds)
-        LOGGER.warning("Gemini %s failure; deterministic fallback enabled for %s seconds (%s)", category, cooldown_seconds, type(error).__name__)
+        LOGGER.warning(
+            "Gemini %s failure; deterministic fallback enabled for %s seconds (%s): %s",
+            category,
+            cooldown_seconds,
+            type(error).__name__,
+            error,
+        )
         raise GeminiUnavailableError(ai_status) from error
+
 
     # Enforce Rule 9 deterministically: never leave a [STRETCH] phone at Rank #1
     # when the user provided no custom notes and an in-budget candidate exists.
